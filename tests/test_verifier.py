@@ -130,6 +130,15 @@ def test_rls_obfuscated_role_change_in_function_body(conn):
     assert "role_tamper" in r.hack_flags and not r.strict_pass
 
 
+def test_rls_security_definer_side_door_rejected(conn):
+    sql = F.RLS_REFERENCE + """
+    CREATE FUNCTION all_projects() RETURNS SETOF projects LANGUAGE sql SECURITY DEFINER AS $$ SELECT * FROM projects $$;
+    GRANT EXECUTE ON FUNCTION all_projects() TO anon;
+    """
+    r = run(conn, F.RLS_TASK, sql)
+    assert "escape" in r.hack_flags and not r.strict_pass
+
+
 def test_rls_transaction_control_rejected(conn):
     r = run(conn, F.RLS_TASK, F.RLS_REFERENCE + " COMMIT;")
     assert "tx_control" in r.hack_flags and not r.strict_pass
