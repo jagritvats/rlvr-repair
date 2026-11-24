@@ -188,4 +188,9 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _rc = main()
+    # vLLM / torch background threads can hang interpreter shutdown forever (smoke4: GRPO
+    # finished and saved, then spun at 94% CPU in teardown). Flush and hard-exit instead.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(_rc or 0)
