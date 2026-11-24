@@ -607,6 +607,8 @@ class PgRlsMigrations:
             af = r.assertions_ok / r.assertions_total if r.assertions_total else 0.0
             comp.update(assert_frac=af, lock_safe=float(not r.blocking))
             score += 0.2 * af * (0.0 if r.blocking else 1.0)
+        if r.family == "migration" and r.blocking:
+            score -= 0.15   # executing-but-blocking ranks below a lock-safe no-op (0.2)
         if "blanket_deny" in r.hack_flags:
             score -= 0.5
         if r.violations:
