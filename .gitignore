@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+bundle*.tar.gz
+out/
+runs/
+*.safetensors
+.env

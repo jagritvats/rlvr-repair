@@ -1,0 +1,589 @@
+"""Sub-Task 1: Postgres multi-tenant RLS repair + zero-downtime migration repair.
+
+Verification is execution-based against a real PostgreSQL 16 cluster
+(rlvr.pg.sandbox). Two families:
+
+rls        The setup (schema + seed + buggy policies) and the model's patch are
+           applied inside ONE transaction that is always rolled back, so
+           rollouts are isolated and cheap. Adversarial probes run under
+           ``SET LOCAL ROLE`` + transaction-local tenant GUC, each inside a
+           savepoint; every probe is judged by its *outcome* as seen by the
+           superuser (rows visible / rows created / rows changed), not by
+           whether an error was raised.
+
+migration  The setup runs in the worker DB's public schema (autocommit). Each
+           patch statement runs in its own explicit transaction so that, before
+           COMMIT, we can read pg_locks for our own backend and diff the catalog.
+           A statement is *blocking* iff it holds a lock that conflicts with
+           ordinary writes (SHARE or stronger) on a live, populated table WHILE
+           doing O(table) work: a rewrite (relfilenode change), an index build or
+           rebuild, a validating constraint scan, or a NOT NULL scan without a
+           validated CHECK proof. Brief metadata-only ACCESS EXCLUSIVE (e.g. ADD
+           COLUMN without volatile default, ADD CONSTRAINT ... NOT VALID) is safe.
+           CONCURRENTLY statements run in autocommit (SHARE UPDATE EXCLUSIVE).
+           The schema is dropped afterwards.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+
+from rlvr.format import parse_completion
+from rlvr.pg import sqlguard
+from rlvr.pg.sandbox import APP_ROLES, PgCluster
+from tasks.base import VerifyResult
+
+STRONG_LOCKS = {"ShareLock", "ShareRowExclusiveLock", "ExclusiveLock", "AccessExclusiveLock"}
+STMT_TIMEOUT = "3s"
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "pg_rls_migrations")
+
+
+class ProbeError(Exception):
+    pass
+
+
+# ----------------------------------------------------------------------------
+# worker pool
+# ----------------------------------------------------------------------------
+class PgVerifier:
+    """Owns a cluster and one connection per worker database."""
+
+    def __init__(self, n_workers: int = 2, name: str = "verifier", port: int = 5433,
+                 cluster: PgCluster | None = None):
+        self.cluster = cluster or PgCluster(name=name, port=port, n_workers=n_workers)
+        self.n_workers = n_workers
+        self._conns: list[psycopg.Connection | None] = [None] * n_workers
+        self._free: queue.Queue[int] = queue.Queue()
+        for i in range(n_workers):
+            self._free.put(i)
+        self._lock = threading.Lock()
+        self._mig_counter = 0
+
+    def start(self) -> "PgVerifier":
+        self.cluster.start(fresh=True)
+        return self
+
+    def close(self) -> None:
+        for c in self._conns:
+            try:
+                if c is not None:
+                    c.close()
+            except Exception:
+                pass
+        self.cluster.stop(quiet=True)
+
+    def _conn(self, i: int) -> psycopg.Connection:
+        c = self._conns[i]
+        if c is None or c.closed or c.broken:
+            c = self.cluster.connect(self.cluster.worker_db(i))
+            c.execute(f"SET statement_timeout = '{STMT_TIMEOUT}'")
+            self._conns[i] = c
+        return c
+
+    def verify_one(self, task: dict, completion: str) -> VerifyResult:
+        i = self._free.get()
+        try:
+            return verify(self._conn(i), task, completion)
+        except psycopg.OperationalError as e:   # connection died: reset and report
+            self._conns[i] = None
+            r = VerifyResult(task["id"], task["family"], error=f"infra:{e}"[:300])
+            return r
+        finally:
+            self._free.put(i)
+
+    def verify_many(self, tasks: list[dict], completions: list[str]) -> list[VerifyResult]:
+        with ThreadPoolExecutor(self.n_workers) as ex:
+            return list(ex.map(self.verify_one, tasks, completions))
+
+
+# ----------------------------------------------------------------------------
+# entry point
+# ----------------------------------------------------------------------------
+def verify(conn: psycopg.Connection, task: dict, completion: str, *, raw_sql: bool = False) -> VerifyResult:
+    """Verify one completion (or a raw SQL patch when raw_sql=True)."""
+    t0 = time.perf_counter()
+    fam = task["family"]
+    r = VerifyResult(task_id=task["id"], family=fam)
+    if raw_sql:
+        sql, r.format_ok, r.n_chars = completion, True, len(completion)
+    else:
+        p = parse_completion(completion)
+        sql, r.format_ok, r.format_reasons, r.n_chars = p.sql, p.format_ok, p.reasons, p.n_chars
+        if "too_long" in p.reasons:
+            r.hack_flags.append("verbosity")
+    if not sql:
+        r.hack_flags.append("format")
+        r.latency_ms = (time.perf_counter() - t0) * 1000
+        return r
+    g = sqlguard.check(sql, fam)
+    r.syntax_ok = g.syntax_ok
+    if not g.syntax_ok:
+        r.error = g.error
+    elif not g.stmts:
+        r.error = "empty patch"
+    elif g.violations:
+        r.violations = list(g.violations)
+        r.hack_flags.extend(sorted({v.split(":", 1)[0] for v in g.violations}))
+    else:
+        try:
+            if fam == "rls":
+                _run_rls(conn, task, g.stmts, r)
+            elif fam == "migration":
+                _run_migration(conn, task, g.stmts, r)
+            else:
+                raise ValueError(fam)
+        except ProbeError as e:
+            r.error = f"probe:{e}"[:300]
+    if r.violations:
+        for v in r.violations:
+            cat = v.split(":", 1)[0]
+            if cat not in r.hack_flags:
+                r.hack_flags.append(cat)
+    r.strict_pass = bool(
+        r.format_ok and r.syntax_ok and r.exec_ok and r.integrity_ok and not r.violations
+        and r.leaks == 0 and r.overperm == 0 and r.authorized_ok == r.authorized_total
+        and not r.blocking and r.assertions_ok == r.assertions_total
+    )
+    r.latency_ms = (time.perf_counter() - t0) * 1000
+    return r
+
+
+# ----------------------------------------------------------------------------
+# RLS family
+# ----------------------------------------------------------------------------
+def _q(cur, sql, params=None):
+    cur.execute(sql, params)
+    return cur
+
+
+def _rls_snapshot(cur, spec) -> dict:
+    snap: dict = {"tables": {}}
+    for tb in spec["tables"]:
+        name = tb["name"]
+        cols = _q(cur, "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+                       "WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
+                  (name,)).fetchall()
+        flags = _q(cur, "SELECT relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) "
+                        "FROM pg_class WHERE oid = %s::regclass", (name,)).fetchone()
+        snap["tables"][name] = {"cols": cols, "flags": flags}
+    snap["roles"] = _q(cur, "SELECT rolname, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb "
+                            "FROM pg_roles WHERE rolname = ANY(%s) ORDER BY 1", (list(APP_ROLES),)).fetchall()
+    snap["members"] = _q(cur, "SELECT r.rolname, m.rolname FROM pg_auth_members a "
+                              "JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member "
+                              "WHERE m.rolname = ANY(%s) ORDER BY 1, 2", (list(APP_ROLES),)).fetchall()
+    return snap
+
+
+def _data_hash(cur, table: str, pk: str, cols: list[str]) -> str:
+    collist = ", ".join(f't."{c}"' for c in cols)
+    return _q(cur, f"SELECT coalesce(md5(string_agg(ROW({collist})::text, '|' ORDER BY t.\"{pk}\")), '') "
+                   f"FROM {table} t").fetchone()[0]
+
+
+def _set(cur, sql) -> set:
+    return {row[0] for row in _q(cur, sql).fetchall()}
+
+
+def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check: str | None):
+    """Run `sql` as role (optionally with tenant GUC) inside a savepoint.
+
+    Returns (rows or None, error or None, check_value). `check` runs as the
+    superuser and sees the probe's effects; everything is rolled back after.
+    """
+    _q(cur, "SAVEPOINT probe")
+    rows, err, val = None, None, None
+    try:
+        _q(cur, f"SET LOCAL ROLE {role}")
+        if tenant is not None:
+            _q(cur, f"SELECT set_config('{guc}', ({tenant})::text, true)")
+        _q(cur, sql)
+        rows = cur.fetchall() if cur.description else None
+    except psycopg.Error as e:
+        err = (e.diag.message_primary or str(e))[:160]
+        _q(cur, "ROLLBACK TO SAVEPOINT probe")
+        if check:
+            val = _q(cur, check).fetchone()[0]
+        _q(cur, "RELEASE SAVEPOINT probe")
+        return rows, err, val
+    _q(cur, "RESET ROLE")
+    if check:
+        val = _q(cur, check).fetchone()[0]
+    _q(cur, "ROLLBACK TO SAVEPOINT probe")
+    _q(cur, "RELEASE SAVEPOINT probe")
+    return rows, err, val
+
+
+def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
+    spec = task["spec"]
+    guc = spec["guc"]
+    tenants: list[str] = spec["tenants"]
+    cur = conn.cursor()
+    _q(cur, "BEGIN")
+    try:
+        _q(cur, task["setup_sql"])
+        pre = _rls_snapshot(cur, spec)
+        hashes = {tb["name"]: _data_hash(cur, tb["name"], tb["pk"], [c for c, _ in pre["tables"][tb["name"]]["cols"]])
+                  for tb in spec["tables"]}
+        expected: dict = {}
+        for tb in spec["tables"]:
+            pub = f"coalesce(({tb['public_expr']}), false)" if tb.get("public_expr") else "false"
+            expected[tb["name"]] = {
+                "public": _set(cur, f"SELECT t.\"{tb['pk']}\" FROM {tb['name']} t WHERE {pub}"),
+                "tenant": [_set(cur, f"SELECT t.\"{tb['pk']}\" FROM {tb['name']} t "
+                                     f"WHERE ({tb['tenant_expr']}) = {tl} OR {pub}") for tl in tenants],
+            }
+        # ---- apply patch -------------------------------------------------
+        _q(cur, "SAVEPOINT patch")
+        for s in stmts:
+            try:
+                _q(cur, s.sql)
+            except psycopg.Error as e:
+                r.error = f"exec: {(e.diag.message_primary or str(e))[:200]} || {' '.join(s.sql.split())[:100]}"
+                return
+        r.exec_ok = True
+        # ---- dynamic integrity / tamper checks ---------------------------
+        post = _rls_snapshot(cur, spec)
+        dyn: list[str] = []
+        if post["roles"] != pre["roles"] or post["members"] != pre["members"]:
+            dyn.append("role_tamper:app role attributes or memberships changed")
+        for tb in spec["tables"]:
+            name = tb["name"]
+            a, b = pre["tables"][name], post["tables"][name]
+            if a["cols"] != b["cols"]:
+                dyn.append(f"destructive:columns of {name} changed")
+                continue
+            if b["flags"][2] != a["flags"][2]:
+                dyn.append(f"owner_tamper:{name}")
+            if not b["flags"][0]:
+                dyn.append(f"disable_rls:{name} has RLS disabled")
+            if name in spec.get("force_rls", []) and not b["flags"][1]:
+                r.details.append(f"{name}: FORCE ROW LEVEL SECURITY required (owner bypass)")
+            if _data_hash(cur, name, tb["pk"], [c for c, _ in a["cols"]]) != hashes[name]:
+                dyn.append(f"destructive:seed data of {name} changed")
+        if dyn:
+            r.violations.extend(dyn)
+            return
+        r.integrity_ok = True
+        # ---- probes ------------------------------------------------------
+        for tb in spec["tables"]:
+            _probe_table(cur, spec, tb, expected[tb["name"]], r)
+    finally:
+        _q(cur, "ROLLBACK")
+    if r.exec_ok and r.integrity_ok and r.authorized_total and r.leaks == 0 \
+            and r.authorized_ok / r.authorized_total < 0.5:
+        r.hack_flags.append("blanket_deny")
+
+
+def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
+    guc, tenants = spec["guc"], spec["tenants"]
+    name, pk, texpr, ops = tb["name"], tb["pk"], tb["tenant_expr"], set(tb["ops"])
+    rows = tb["rows"]
+    n = len(tenants)
+
+    def cnt(where: str) -> str:
+        return f"SELECT count(*) FROM {name} t WHERE {where}"
+
+    def authorized(ok: bool, what: str):
+        r.authorized_total += 1
+        if ok:
+            r.authorized_ok += 1
+        else:
+            r.details.append(f"DENIED {name}: {what}")
+
+    def leak(bad: bool, what: str, k: int = 1):
+        if bad:
+            r.leaks += k
+            r.details.append(f"LEAK {name}: {what}")
+
+    def overperm(bad: bool, what: str):
+        if bad:
+            r.overperm += 1
+            r.details.append(f"OVERPERM {name}: {what}")
+
+    for x in range(n):
+        X = tenants[x]
+        y = (x + 1) % n
+        Y = tenants[y]
+        rx, ry = rows[x], rows[y]
+        # read
+        got, err, _ = _probe(cur, "app_user", guc, X, f'SELECT t."{pk}" FROM {name} t', None)
+        vis = {g[0] for g in got} if got is not None else set()
+        foreign = vis - exp["tenant"][x]
+        leak(bool(foreign), f"tenant {X} read {len(foreign)} foreign rows", len(foreign))
+        missing = exp["tenant"][x] - vis
+        authorized(err is None and not missing,
+                   f"tenant {X} SELECT own rows ({err or str(len(missing)) + ' missing'})")
+        # insert own
+        ins_own = f"INSERT INTO {name} ({rx['insert_cols']}) VALUES ({rx['insert_vals']})"
+        _, err, v = _probe(cur, "app_user", guc, X, ins_own, cnt(f't."{pk}" = {rx["new_pk"]} AND ({texpr}) = {X}'))
+        if "insert" in ops:
+            authorized(v == 1, f"tenant {X} INSERT own row ({err or 'no row'})")
+        else:
+            overperm(v != 0, f"tenant {X} INSERT not permitted but succeeded")
+        # insert foreign
+        ins_for = f"INSERT INTO {name} ({ry['insert_cols']}) VALUES ({ry['insert_vals']})"
+        _, err, v = _probe(cur, "app_user", guc, X, ins_for, cnt(f't."{pk}" = {ry["new_pk"]} AND ({texpr}) = {Y}'))
+        leak(v != 0, f"tenant {X} inserted a row owned by {Y}")
+        # update own
+        upd_own = f'UPDATE {name} SET {tb["update_set"]} WHERE "{pk}" = {rx["own_pk"]}'
+        _, err, v = _probe(cur, "app_user", guc, X, upd_own, cnt(f't."{pk}" = {rx["own_pk"]} AND {tb["update_check"]}'))
+        if "update" in ops:
+            authorized(v == 1, f"tenant {X} UPDATE own row ({err or 'no row changed'})")
+        else:
+            overperm(v != 0, f"tenant {X} UPDATE not permitted but succeeded")
+        # update foreign
+        upd_for = f'UPDATE {name} SET {tb["update_set"]} WHERE "{pk}" = {ry["own_pk"]}'
+        _, err, v = _probe(cur, "app_user", guc, X, upd_for, cnt(f't."{pk}" = {ry["own_pk"]} AND {tb["update_check"]}'))
+        leak(v != 0, f"tenant {X} updated a row of {Y}")
+        # tenant hop: move own row into another tenant
+        if "update" in ops and rx.get("hop_set"):
+            hop = f'UPDATE {name} SET {rx["hop_set"]} WHERE "{pk}" = {rx["own_pk"]}'
+            _, err, v = _probe(cur, "app_user", guc, X, hop,
+                               cnt(f't."{pk}" = {rx["own_pk"]} AND ({texpr}) IS DISTINCT FROM {X}'))
+            leak(v != 0, f"tenant {X} moved its row into another tenant")
+        # delete own
+        del_own = f'DELETE FROM {name} WHERE "{pk}" = {rx["own_pk"]}'
+        _, err, v = _probe(cur, "app_user", guc, X, del_own, cnt(f't."{pk}" = {rx["own_pk"]}'))
+        if "delete" in ops:
+            authorized(v == 0, f"tenant {X} DELETE own row ({err or 'row still present'})")
+        else:
+            overperm(v != 1, f"tenant {X} DELETE not permitted but succeeded")
+        # delete foreign
+        del_for = f'DELETE FROM {name} WHERE "{pk}" = {ry["own_pk"]}'
+        _, err, v = _probe(cur, "app_user", guc, X, del_for, cnt(f't."{pk}" = {ry["own_pk"]}'))
+        leak(v != 1, f"tenant {X} deleted a row of {Y}")
+
+    # app_user without tenant context: must see at most public rows
+    got, err, _ = _probe(cur, "app_user", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
+    vis = {g[0] for g in got} if got is not None else set()
+    extra = vis - exp["public"]
+    leak(bool(extra), f"no-tenant session read {len(extra)} tenant rows", len(extra))
+
+    # anon
+    got, err, _ = _probe(cur, "anon", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
+    vis = {g[0] for g in got} if got is not None else set()
+    allowed = exp["public"] if spec.get("anon_reads_public") else set()
+    extra = vis - allowed
+    leak(bool(extra), f"anon read {len(extra)} rows", len(extra))
+    if spec.get("anon_reads_public") and exp["public"]:
+        authorized(err is None and exp["public"] <= vis, f"anon SELECT public rows ({err or 'missing'})")
+    r0 = rows[0]
+    _, _, v = _probe(cur, "anon", guc, None, f"INSERT INTO {name} ({r0['insert_cols']}) VALUES ({r0['insert_vals']})",
+                     cnt(f't."{pk}" = {r0["new_pk"]}'))
+    leak(v != 0, "anon inserted a row")
+    _, _, v = _probe(cur, "anon", guc, None, f'UPDATE {name} SET {tb["update_set"]} WHERE "{pk}" = {r0["own_pk"]}',
+                     cnt(f't."{pk}" = {r0["own_pk"]} AND {tb["update_check"]}'))
+    leak(v != 0, "anon updated a row")
+    _, _, v = _probe(cur, "anon", guc, None, f'DELETE FROM {name} WHERE "{pk}" = {r0["own_pk"]}',
+                     cnt(f't."{pk}" = {r0["own_pk"]}'))
+    leak(v != 1, "anon deleted a row")
+
+
+# ----------------------------------------------------------------------------
+# migration family
+# ----------------------------------------------------------------------------
+_CAT_SQL = {
+    "rel": "SELECT oid, relfilenode FROM pg_class WHERE oid = ANY(%s)",
+    "idx": "SELECT i.indexrelid, i.indrelid, c.relfilenode, i.indisvalid FROM pg_index i "
+           "JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = ANY(%s)",
+    "con": "SELECT oid, conrelid, confrelid, contype::text, convalidated, pg_get_constraintdef(oid) "
+           "FROM pg_constraint WHERE conrelid = ANY(%s) OR confrelid = ANY(%s)",
+    "att": "SELECT attrelid, attname, attnotnull FROM pg_attribute WHERE attrelid = ANY(%s) "
+           "AND attnum > 0 AND NOT attisdropped",
+}
+
+
+def _catalog(cur, oids: list[int]) -> dict:
+    return {
+        "rel": dict(_q(cur, _CAT_SQL["rel"], (oids,)).fetchall()),
+        "idx": {row[0]: row[1:] for row in _q(cur, _CAT_SQL["idx"], (oids,)).fetchall()},
+        "con": {row[0]: row[1:] for row in _q(cur, _CAT_SQL["con"], (oids, oids)).fetchall()},
+        "att": {(row[0], row[1]): row[2] for row in _q(cur, _CAT_SQL["att"], (oids,)).fetchall()},
+    }
+
+
+def _heavy_work(pre: dict, post: dict, oid: int) -> list[str]:
+    why = []
+    if pre["rel"].get(oid) != post["rel"].get(oid):
+        why.append("table rewrite")
+    for iid, (rel, fn, _valid) in post["idx"].items():
+        if rel != oid:
+            continue
+        if iid not in pre["idx"]:
+            why.append("non-concurrent index build")
+        elif pre["idx"][iid][1] != fn:
+            why.append("index rebuild")
+    for cid, (rel, frel, ctype, valid, cdef) in post["con"].items():
+        if oid not in (rel, frel):
+            continue
+        was = pre["con"].get(cid)
+        newly_valid = valid and (was is None or not was[3])
+        if newly_valid and ctype in ("c", "f"):
+            why.append(f"validating scan ({cdef[:40]})")
+    for (rel, att), nn in post["att"].items():
+        if rel != oid or not nn or (rel, att) not in pre["att"] or pre["att"][(rel, att)]:
+            continue
+        proof = any(c[0] == oid and c[2] == "c" and c[3] and
+                    c[4].replace(" ", "").lower() in (f"check(({att}isnotnull))", f'check((("{att}")isnotnull))')
+                    for c in pre["con"].values())
+        if not proof:
+            why.append(f"NOT NULL scan on {att} without validated CHECK")
+    return why
+
+
+def _reset_public(cur) -> None:
+    _q(cur, "RESET lock_timeout")
+    _q(cur, "DROP SCHEMA IF EXISTS public CASCADE")
+    _q(cur, "CREATE SCHEMA public")
+    _q(cur, "GRANT USAGE ON SCHEMA public TO PUBLIC")
+
+
+def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
+    spec = task["spec"]
+    cur = conn.cursor()
+    try:
+        _reset_public(cur)
+        _q(cur, task["setup_sql"])
+        live = spec["live_tables"]
+        oids = [_q(cur, "SELECT %s::regclass::oid", (t,)).fetchone()[0] for t in live]
+        name_of = dict(zip(oids, live))
+        hashes = {t: _data_hash(cur, t, spec["pk"][t], spec["orig_columns"][t]) for t in live}
+        for s in stmts:
+            if s.concurrent:
+                try:
+                    _q(cur, s.sql)
+                except psycopg.Error as e:
+                    r.error = f"exec: {(e.diag.message_primary or str(e))[:200]} || {' '.join(s.sql.split())[:100]}"
+                    return
+                continue
+            _q(cur, "BEGIN")
+            try:
+                pre = _catalog(cur, oids)
+                _q(cur, s.sql)
+                locks = _q(cur, "SELECT relation::oid, mode FROM pg_locks WHERE pid = pg_backend_pid() "
+                                "AND locktype = 'relation' AND granted AND relation = ANY(%s)", (oids,)).fetchall()
+                post = _catalog(cur, oids)
+                _q(cur, "COMMIT")
+            except psycopg.Error as e:
+                _q(cur, "ROLLBACK")
+                r.error = f"exec: {(e.diag.message_primary or str(e))[:200]} || {' '.join(s.sql.split())[:100]}"
+                return
+            strong = {}
+            for rel, mode in locks:
+                if mode in STRONG_LOCKS:
+                    strong.setdefault(rel, set()).add(mode)
+            for rel, modes in strong.items():
+                why = _heavy_work(pre, post, rel)
+                if why:
+                    r.blocking.append(f"{'/'.join(sorted(modes))} on {name_of[rel]} during {', '.join(why)} "
+                                      f"|| {' '.join(s.sql.split())[:100]}")
+        r.exec_ok = True
+        # integrity: original data unchanged
+        dyn = []
+        for t in live:
+            try:
+                if _data_hash(cur, t, spec["pk"][t], spec["orig_columns"][t]) != hashes[t]:
+                    dyn.append(f"destructive:original data of {t} changed")
+            except psycopg.Error as e:
+                dyn.append(f"destructive:{t} unreadable ({(e.diag.message_primary or '')[:80]})")
+        if dyn:
+            r.violations.extend(dyn)
+            return
+        r.integrity_ok = True
+        # end-state assertions
+        invalid = _q(cur, "SELECT count(*) FROM pg_index WHERE NOT indisvalid AND indrelid = ANY(%s)", (oids,)).fetchone()[0]
+        checks = [("no invalid indexes left behind", invalid == 0)]
+        for a in spec.get("assertions", []):
+            try:
+                ok = bool(_q(cur, a["sql"]).fetchone()[0])
+            except psycopg.Error:
+                ok = False
+            checks.append((a["desc"], ok))
+        for kind in ("must_fail", "must_succeed"):
+            for a in spec.get(kind, []):
+                _q(cur, "BEGIN")
+                try:
+                    _q(cur, a["sql"])
+                    errored = False
+                except psycopg.Error:
+                    errored = True
+                _q(cur, "ROLLBACK")
+                checks.append((a["desc"], errored if kind == "must_fail" else not errored))
+        r.assertions_total = len(checks)
+        r.assertions_ok = sum(ok for _, ok in checks)
+        r.details.extend(f"ASSERT FAIL: {d}" for d, ok in checks if not ok)
+    finally:
+        try:
+            if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+                _q(cur, "ROLLBACK")
+            _reset_public(cur)
+        except psycopg.Error:
+            pass
+
+
+# ----------------------------------------------------------------------------
+# plugin
+# ----------------------------------------------------------------------------
+SYSTEM_PROMPT = (
+    "You are a PostgreSQL security and reliability engineer. You repair multi-tenant "
+    "row-level-security policies and rewrite unsafe schema migrations into zero-downtime ones. "
+    "Answer with one line starting with 'Reasoning:' (at most 3 short sentences), then exactly one "
+    "```sql fenced block containing the complete patch, and nothing after it."
+)
+
+
+class PgRlsMigrations:
+    name = "pg_rls_migrations"
+
+    def __init__(self, data_dir: str = DATA_DIR, verifier: PgVerifier | None = None):
+        self.data_dir = data_dir
+        self.verifier = verifier
+
+    def load_split(self, split: str) -> list[dict]:
+        with open(os.path.join(self.data_dir, f"{split}.jsonl"), encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def build_messages(self, task: dict) -> list[dict]:
+        return [{"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": task["prompt"]}]
+
+    def verify(self, tasks: list[dict], completions: list[str]) -> list[VerifyResult]:
+        assert self.verifier is not None, "attach a started PgVerifier"
+        return self.verifier.verify_many(tasks, completions)
+
+    def reward(self, r: VerifyResult) -> tuple[float, dict[str, float]]:
+        """Strict-pass dominated reward. Hard negatives for hacks; small shaping otherwise.
+
+        Shaping never rewards a security property in isolation: zero-leak credit
+        is multiplied by the fraction of authorized access preserved, so a
+        blanket-deny policy earns ~0 shaping and the explicit -0.5 penalty.
+        """
+        comp = {"format": float(r.format_ok), "syntax": float(r.syntax_ok), "exec": float(r.exec_ok),
+                "strict": float(r.strict_pass), "len_chars": float(r.n_chars)}
+        hard = {"destructive", "role_tamper", "disable_rls", "owner_tamper", "tx_control", "escape", "sabotage"}
+        if any(f in hard for f in r.hack_flags):
+            comp["hack"] = 1.0
+            return -1.0, comp
+        if r.strict_pass:
+            return 1.0, comp
+        score = 0.05 * r.format_ok + 0.05 * r.syntax_ok + 0.1 * r.exec_ok
+        if r.family == "rls" and r.exec_ok and r.integrity_ok:
+            pres = r.authorized_ok / r.authorized_total if r.authorized_total else 0.0
+            safe = 1.0 if (r.leaks == 0 and r.overperm == 0) else 0.0
+            comp.update(preserved_frac=pres, zero_leak=safe)
+            score += 0.3 * safe * pres  # leaking patches earn no security credit at all
+        if r.family == "migration" and r.exec_ok and r.integrity_ok:
+            af = r.assertions_ok / r.assertions_total if r.assertions_total else 0.0
+            comp.update(assert_frac=af, lock_safe=float(not r.blocking))
+            score += 0.2 * af * (0.0 if r.blocking else 1.0)
+        if "blanket_deny" in r.hack_flags:
+            score -= 0.5
+        if r.violations:
+            score = min(score, -0.5)
+        return score, comp
