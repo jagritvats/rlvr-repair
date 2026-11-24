@@ -45,3 +45,11 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - Bug: GRPO process hung ~15 min in interpreter shutdown after saving (vLLM threads). Unstuck by hand on the VM; both scripts now `os._exit` after main().
 - Eval: oracle on test 86/86 strict (verifier on L4 OK); smoke GRPO adapter on 8 val: 37.5% strict (n=8, not meaningful).
 - smoke4 cost 1.53 CU. Balance 196.99 -> sprint spend ~3.0 CU of 15 (incl. forks' CPU VMs).
+
+## Phase 3 (running): full1 on L4, launched 03:42
+- RUN=full1, BUDGET_MIN=255, HARD_MIN=285, GRPO_STEPS=300, G=8, GRPO micro-batch 4 x grad-accum 8 (32 completions/step), 4-bit QLoRA. Worst-case spend 11.1 CU -> sprint total <= ~14.1 CU.
+
+## Row 2: prompted frontier baseline (done)
+- glm-5.3 via opencode-go (Go subscription, every call billing_source=go, $0 marginal), 1-shot same-family train example, provider reasoning disabled, temperature 0. 86/86 completions (one 429 rate limit, resumed sequentially).
+- Scored on a throwaway CPU VM: **strict 69.8% [60-78]**, RLS 58.0% (n=50), migration 86.1% (n=36); zero-leak (RLS) 62.0, authorized preserved 60.0, zero-blocking-lock 86.1, syntax valid 82.6.
+- Failure audit: 13 syntax (all genuine model errors: `USES`, missing UNIQUE, literal `...`, doubled USING), 6 exec errors, 3 format, 3 semantic, 1 disable_rls. No verifier false negatives found.
