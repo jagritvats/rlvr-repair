@@ -13,14 +13,24 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
+# bash reads scripts incrementally: editing this file while an old instance runs corrupts that
+# instance (it happened: a stale wrapper hit garbage, exited, and its trap stopped a newer run's VM).
+# So always execute from a private copy.
+if [ -z "${GPU_SESSION_COPY:-}" ]; then
+  export GPU_SESSION_ROOT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
+  _copy="$(mktemp "${TMPDIR:-/tmp}/gpu_session.XXXXXX.sh")"
+  cp "$0" "$_copy"
+  GPU_SESSION_COPY=1 exec bash "$_copy" "$@"
+fi
+
 PHASE="${1:?usage: gpu_session.sh smoke|full}"
-SESSION="${SESSION:-train-l4}"
 RUN="${RUN:-$PHASE}"
+SESSION="${SESSION:-rlvr-$RUN}"     # unique per run: a stale wrapper can never stop another run's VM
 POLL_SEC="${POLL_SEC:-120}"
 BUDGET_MIN="${BUDGET_MIN:-$([ "$PHASE" = smoke ] && echo 60 || echo 330)}"
 HARD_MIN="${HARD_MIN:-$((BUDGET_MIN + 30))}"     # local backstop: stop the VM no matter what
 # Windows-style path (D:/dev/...): with MSYS_NO_PATHCONV=1 native python/colab cannot read /d/dev/...
-ROOT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
+ROOT="$GPU_SESSION_ROOT"
 LOCAL_OUT="$ROOT/runs/$RUN"
 JOB="$ROOT/scripts/colab_gpu_job.py"
 mkdir -p "$LOCAL_OUT"
