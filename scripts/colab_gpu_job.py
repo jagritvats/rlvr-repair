@@ -148,11 +148,14 @@ def run_phase(phase: str, run: str) -> None:
     budget = float(os.environ.get("BUDGET_MIN", "60" if phase == "smoke" else "330"))
     model = os.environ.get("MODEL", "unsloth/Qwen3-4B")
     steps = int(os.environ.get("GRPO_STEPS", "400"))
+    # fp8 + Unsloth's shared vLLM engine breaks on L4 (cc 8.9): vLLM repacks FP8 weights to Marlin
+    # weight-only format and the training forward then sees the repacked matrix (smoke run 1).
+    quant = os.environ.get("QUANT", "4bit")
     os.chdir(WORK)
     os.environ["PYTHONUNBUFFERED"] = "1"
     os.environ.setdefault("UNSLOTH_VLLM_STANDBY", "1")
     os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
-    p(f"phase={phase} run={run} budget={budget} min model={model} cpus={os.cpu_count()}")
+    p(f"phase={phase} run={run} budget={budget} min model={model} quant={quant} cpus={os.cpu_count()}")
     py = "python -u"
     if phase == "selftest":  # CPU-only check of the detached launch/status/collect plumbing
         step(out, "selftest", f"{py} -m harness.selftest")
@@ -164,18 +167,18 @@ def run_phase(phase: str, run: str) -> None:
     left = lambda reserve: max(5.0, budget - (time.time() - t_start) / 60 - reserve)  # noqa: E731
     sft = f"{out}/sft-only"
     if phase == "smoke":
-        step(out, "sft", f"{py} train_rlvr.py --stage sft --smoke --model {model} --out {out} --wall-clock-min {left(40):.0f}")
-        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --smoke --model {model} --out {out} --init-adapter {sft} "
+        step(out, "sft", f"{py} train_rlvr.py --stage sft --smoke --quant {quant} --model {model} --out {out} --wall-clock-min {left(40):.0f}")
+        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --smoke --quant {quant} --model {model} --out {out} --init-adapter {sft} "
                           f"--wall-clock-min {left(15):.0f} --resume")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split val --limit 8 --model {model} --adapter {out}/grpo-final "
                                f"--label smoke-grpo --out {out}/eval")
         step(out, "eval_oracle", f"{py} eval_ladder.py --split test --oracle --label oracle --out {out}/eval")
     elif phase == "full":
         step(out, "eval_oracle", f"{py} eval_ladder.py --split test --oracle --label oracle --out {out}/eval")
-        step(out, "sft", f"{py} train_rlvr.py --stage sft --model {model} --out {out} --wall-clock-min {left(budget - 30):.0f} --resume")
+        step(out, "sft", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out} --wall-clock-min {left(budget - 30):.0f} --resume")
         step(out, "eval_base", f"{py} eval_ladder.py --split test --model {model} --label base --out {out}/eval")
         step(out, "eval_sft", f"{py} eval_ladder.py --split test --model {model} --adapter {sft} --label sft-only --out {out}/eval")
-        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --model {model} --out {out} --init-adapter {sft} "
+        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} --init-adapter {sft} "
                           f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")

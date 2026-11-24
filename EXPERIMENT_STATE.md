@@ -34,4 +34,6 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 
 ## Phase 2: L4 smoke (running)
 - Attempt 1 failed before training: wrapper passed /d/dev/... to native Python (MSYS_NO_PATHCONV). Fixed with `pwd -W`. Session stopped, ~0 CU.
-- Attempt 2 launched (session train-l4, detached pid on VM). Estimate 35-45 min, 1.2-1.5 CU. Windows keep-awake held for 90 min.
+- Attempt 2: SFT OK (15 steps, 1.4 min, loss 1.28 -> 0.19, quant=fp8). GRPO crashed at step 0: `mat1 and mat2 shapes cannot be multiplied (2524x2560 and 24576x160)` in Unsloth fast_lora. Cause: L4 (cc 8.9) has no native FP8 in vLLM 0.33, so vLLM repacks FP8 weights to Marlin weight-only format, and Unsloth's shared-weight training forward then multiplies against the repacked matrix. Fix: QUANT=4bit (QLoRA) for both stages (the brief's own fallback). Also replaced the dropped warmup_ratio with warmup_steps.
+- Everything else verified: verifier 8 workers on L4 (12 vCPU), 343/343 prompts within 2048 tokens, SFT adapter loads into the GRPO model, vLLM KV cache 12 GB, generation ran.
+- The local wrapper was reaped by Claude Code's memory-pressure killer before its first poll; the detached run continued on the VM as designed. I stopped the VM manually after the crash. L4 measured at **2.33 CU/hr**. Smoke attempt 2 cost ~1.0 CU (199.92 -> 198.89). Sprint spend so far: ~1.1 CU of 15.

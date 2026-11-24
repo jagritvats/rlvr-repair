@@ -293,7 +293,7 @@ def run_sft(a, plugin) -> None:
     cfg = build_config(SFTConfig, dict(
         output_dir=out_dir, per_device_train_batch_size=a.sft_batch, gradient_accumulation_steps=a.sft_grad_accum,
         num_train_epochs=a.sft_epochs, max_steps=a.max_steps if a.max_steps > 0 else -1,
-        learning_rate=a.sft_lr, lr_scheduler_type="cosine", warmup_ratio=0.05, logging_steps=5,
+        learning_rate=a.sft_lr, lr_scheduler_type="cosine", warmup_ratio=0.05, warmup_steps=3, logging_steps=5,
         save_strategy="steps", save_steps=25, save_total_limit=2, bf16=True, optim="adamw_8bit",
         seed=a.seed, report_to="none", max_length=a.max_seq_len, max_seq_length=a.max_seq_len,
         completion_only_loss=True, dataset_num_proc=1, packing=False,
@@ -337,7 +337,7 @@ def run_grpo(a, plugin) -> None:
             per_device_train_batch_size=a.grpo_batch, gradient_accumulation_steps=a.grpo_grad_accum,
             max_prompt_length=a.max_prompt_len, max_completion_length=a.max_completion_len,
             temperature=a.temperature, top_p=1.0, learning_rate=a.grpo_lr, lr_scheduler_type="constant_with_warmup",
-            warmup_ratio=0.02, max_grad_norm=1.0, weight_decay=0.0, optim="adamw_8bit", bf16=True,
+            warmup_ratio=0.02, warmup_steps=5, max_grad_norm=1.0, weight_decay=0.0, optim="adamw_8bit", bf16=True,
             max_steps=a.max_steps, logging_steps=1, save_strategy="steps", save_steps=25, save_total_limit=3,
             seed=a.seed, report_to="none", use_vllm=not a.no_vllm, log_completions=False,
             num_iterations=1, shuffle_dataset=True,
