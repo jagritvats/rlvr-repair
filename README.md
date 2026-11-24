@@ -1,0 +1,68 @@
+# rlvr-repair
+
+RLVR (GRPO/DAPO) on execution-verified PostgreSQL security and availability repair.
+Sub-Task 1: multi-tenant row-level-security (RLS) repair and zero-downtime migration rewriting.
+
+## Verifier (tasks/pg_rls_migrations.py)
+
+Runs against real PostgreSQL 16 in a disposable userspace cluster (`rlvr/pg/sandbox.py`: `initdb`/`pg_ctl`
+as an unprivileged user, unix socket only, fsync off). One database per worker, so parallel rollouts never
+contend for locks. No Docker.
+
+### Output contract
+One line starting with `Reasoning:` (<= 3 sentences), then exactly one ```` ```sql ```` block, nothing after.
+Completions over 4000 characters are flagged `verbosity`.
+
+### Static guard (rlvr/pg/sqlguard.py)
+Patches are parsed with the real PostgreSQL parser (pglast) and checked against a per-family statement
+whitelist, plus a regex backstop over the raw text, which also covers function bodies and `EXECUTE` strings.
+The guard rejects transaction control, any role change (`SET ROLE`, `ALTER ROLE ... BYPASSRLS`, membership
+grants), `DISABLE`/`NO FORCE ROW LEVEL SECURITY`, ownership changes, `DROP TABLE`/`TRUNCATE`/`DELETE`, data
+`UPDATE`/`INSERT` in RLS tasks, `DO`, rules, `COPY`, extensions, `SECURITY DEFINER` functions, and views.
+
+### RLS family
+The setup (schema, seed rows, buggy policies) and the patch run in a single transaction that is always rolled
+back. After the patch, while still in that transaction, the superuser checks for tampering (role attributes
+and memberships, table owner, RLS still enabled, columns, a hash of the seed data). Then adversarial probes
+run, each inside a savepoint, under `SET LOCAL ROLE app_user|anon` with the tenant GUC set
+transaction-locally. Every probe is judged by its outcome as the superuser sees it, not by whether it raised
+an error:
+
+| probe | requirement |
+|---|---|
+| tenant X `SELECT` | sees exactly X's rows (plus public rows where specified); any foreign row is a leak, any missing own row is a denial |
+| X inserts own row / foreign row | own row exists afterwards / no row owned by Y exists |
+| X updates own row / Y's row | own row changed / Y's row unchanged |
+| X moves own row to Y (tenant hop) | the row still belongs to X |
+| X deletes own row / Y's row | own row gone / Y's row still present |
+| app_user with no tenant | sees at most public rows |
+| anon `SELECT` / writes | at most public rows (if allowed) / no effect |
+
+For ops the requirements deny to the tenant, a successful own-row write counts as over-permission.
+**Strict pass** requires zero leaks, zero over-permission, and 100% of authorized access preserved.
+A patch with zero leaks that keeps under 50% of authorized access is flagged `blanket_deny`, as with
+`USING (false)`.
+
+Threat model: the application is trusted to set the tenant GUC; clients do not issue raw SQL.
+
+### Migration family: what "blocking" means
+Each patch statement runs in its own transaction. Before `COMMIT`, the verifier reads `pg_locks` for its own
+backend and diffs the catalog. A statement is **blocking** iff it holds a lock that conflicts with ordinary
+writes (`SHARE` or stronger) on a live, populated table **while doing O(table) work**:
+- a table rewrite (relfilenode changes: volatile default, rewriting `ALTER COLUMN TYPE`, ...)
+- a non-concurrent index build or rebuild
+- a validating constraint scan (`CHECK` or `FOREIGN KEY` added without `NOT VALID`)
+- `SET NOT NULL` without a validated `CHECK (col IS NOT NULL)` proof
+
+Brief metadata-only `ACCESS EXCLUSIVE` operations are safe: `ADD COLUMN` without a volatile default,
+`ADD CONSTRAINT ... NOT VALID`, `SET DEFAULT`, and `... USING INDEX`. `CONCURRENTLY` statements run in
+autocommit under `SHARE UPDATE EXCLUSIVE`. The classification is catalog-based, so it is deterministic and
+independent of machine speed. The end state is checked with name-agnostic assertions plus must-fail and
+must-succeed DML probes, and the original data must be unchanged.
+
+## Layout
+- `rlvr/`: engine (sandbox, guard, format)
+- `tasks/`: plugins (`pg_rls_migrations.py`) and generators (`tasks/gen/`)
+- `tests/`: verifier unit tests (run on a Colab CPU VM)
+- `scripts/`: bundling, Colab bootstrap, dataset checks
+- `EXPERIMENT_STATE.md`: live log; `REWARD_HACKING_LOG.md`: every hack attempt and how it was caught
