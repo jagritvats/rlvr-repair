@@ -196,26 +196,36 @@ def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check:
     Returns (rows or None, error or None, check_value). `check` runs as the
     superuser and sees the probe's effects; everything is rolled back after.
     """
-    _q(cur, "SAVEPOINT probe")
+    # One simple-protocol round trip: results are walked with nextset().
+    parts = ["SAVEPOINT probe", f"SET LOCAL ROLE {role}"]
+    if tenant is not None:
+        parts.append(f"SELECT set_config('{guc}', ({tenant})::text, true)")
+    op_idx = len(parts)
+    parts += [sql, "RESET ROLE"]
+    chk_idx = len(parts)
+    if check:
+        parts.append(check)
+    parts += ["ROLLBACK TO SAVEPOINT probe", "RELEASE SAVEPOINT probe"]
     rows, err, val = None, None, None
     try:
-        _q(cur, f"SET LOCAL ROLE {role}")
-        if tenant is not None:
-            _q(cur, f"SELECT set_config('{guc}', ({tenant})::text, true)")
-        _q(cur, sql)
-        rows = cur.fetchall() if cur.description else None
+        cur.execute("; ".join(parts))
+        i = 0
+        while True:
+            if i == op_idx and cur.description:
+                rows = cur.fetchall()
+            elif i == chk_idx and check:
+                val = cur.fetchone()[0]
+            i += 1
+            if not cur.nextset():
+                break
+        return rows, err, val
     except psycopg.Error as e:
         err = (e.diag.message_primary or str(e))[:160]
-        _q(cur, "ROLLBACK TO SAVEPOINT probe")
-        if check:
-            val = _q(cur, check).fetchone()[0]
-        _q(cur, "RELEASE SAVEPOINT probe")
-        return rows, err, val
-    _q(cur, "RESET ROLE")
+    tail = ["ROLLBACK TO SAVEPOINT probe"] + ([check] if check else []) + ["RELEASE SAVEPOINT probe"]
+    cur.execute("; ".join(tail))
     if check:
-        val = _q(cur, check).fetchone()[0]
-    _q(cur, "ROLLBACK TO SAVEPOINT probe")
-    _q(cur, "RELEASE SAVEPOINT probe")
+        cur.nextset()
+        val = cur.fetchone()[0]
     return rows, err, val
 
 
@@ -399,13 +409,25 @@ _CAT_SQL = {
 }
 
 
-def _catalog(cur, oids: list[int]) -> dict:
-    return {
-        "rel": dict(_q(cur, _CAT_SQL["rel"], (oids,)).fetchall()),
-        "idx": {row[0]: row[1:] for row in _q(cur, _CAT_SQL["idx"], (oids,)).fetchall()},
-        "con": {row[0]: row[1:] for row in _q(cur, _CAT_SQL["con"], (oids, oids)).fetchall()},
-        "att": {(row[0], row[1]): row[2] for row in _q(cur, _CAT_SQL["att"], (oids,)).fetchall()},
+def _catalog(cur, oids: list[int], extra: str | None = None) -> dict:
+    """All four catalog snapshots (+ optional extra query) in one round trip."""
+    arr = "ARRAY[" + ",".join(str(int(o)) for o in oids) + "]::oid[]"
+    qs = [_CAT_SQL[k].replace("%s", arr) for k in ("rel", "idx", "con", "att")]
+    if extra:
+        qs.append(extra.replace("%s", arr))
+    cur.execute("; ".join(qs))
+    res = [cur.fetchall()]
+    while cur.nextset():
+        res.append(cur.fetchall())
+    out = {
+        "rel": dict(res[0]),
+        "idx": {row[0]: row[1:] for row in res[1]},
+        "con": {row[0]: row[1:] for row in res[2]},
+        "att": {(row[0], row[1]): row[2] for row in res[3]},
     }
+    if extra:
+        out["extra"] = res[4]
+    return out
 
 
 def _heavy_work(pre: dict, post: dict, oid: int) -> list[str]:
@@ -466,9 +488,9 @@ def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
             try:
                 pre = _catalog(cur, oids)
                 _q(cur, s.sql)
-                locks = _q(cur, "SELECT relation::oid, mode FROM pg_locks WHERE pid = pg_backend_pid() "
-                                "AND locktype = 'relation' AND granted AND relation = ANY(%s)", (oids,)).fetchall()
-                post = _catalog(cur, oids)
+                post = _catalog(cur, oids, extra="SELECT relation::oid, mode FROM pg_locks WHERE pid = pg_backend_pid() "
+                                                 "AND locktype = 'relation' AND granted AND relation = ANY(%s)")
+                locks = post["extra"]
                 _q(cur, "COMMIT")
             except psycopg.Error as e:
                 _q(cur, "ROLLBACK")
