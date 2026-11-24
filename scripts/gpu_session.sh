@@ -41,7 +41,7 @@ job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies wi
   for i in 1 2 3; do
     if colab exec -s "$SESSION" -f "$JOB" --timeout 600 --env "JOB_ACTION=$action" --env "JOB_PHASE=$PHASE" \
         --env "RUN=$RUN" --env "BUDGET_MIN=$BUDGET_MIN" --env "GRPO_STEPS=${GRPO_STEPS:-400}" \
-        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" "$@"; then
+        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}" "$@"; then
       return 0
     fi
     echo "[gpu_session] colab exec $action failed (attempt $i); retrying in 15s" >&2

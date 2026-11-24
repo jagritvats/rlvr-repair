@@ -149,6 +149,7 @@ def run_phase(phase: str, run: str) -> None:
     budget = float(os.environ.get("BUDGET_MIN", "60" if phase == "smoke" else "330"))
     model = os.environ.get("MODEL", "unsloth/Qwen3-4B")
     steps = int(os.environ.get("GRPO_STEPS", "400"))
+    grpo_args = os.environ.get("GRPO_ARGS", "")  # extra train_rlvr.py flags for the full GRPO step
     # fp8 + Unsloth's shared vLLM engine breaks on L4 (cc 8.9): vLLM repacks FP8 weights to Marlin
     # weight-only format and the training forward then sees the repacked matrix (smoke run 1).
     quant = os.environ.get("QUANT", "4bit")
@@ -180,7 +181,7 @@ def run_phase(phase: str, run: str) -> None:
         step(out, "eval_base", f"{py} eval_ladder.py --split test --model {model} --label base --out {out}/eval")
         step(out, "eval_sft", f"{py} eval_ladder.py --split test --model {model} --adapter {sft} --label sft-only --out {out}/eval")
         step(out, "grpo", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} --init-adapter {sft} "
-                          f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume")
+                          f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume {grpo_args}")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")
     else:

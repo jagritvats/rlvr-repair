@@ -37,3 +37,11 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - Attempt 2: SFT OK (15 steps, 1.4 min, loss 1.28 -> 0.19, quant=fp8). GRPO crashed at step 0: `mat1 and mat2 shapes cannot be multiplied (2524x2560 and 24576x160)` in Unsloth fast_lora. Cause: L4 (cc 8.9) has no native FP8 in vLLM 0.33, so vLLM repacks FP8 weights to Marlin weight-only format, and Unsloth's shared-weight training forward then multiplies against the repacked matrix. Fix: QUANT=4bit (QLoRA) for both stages (the brief's own fallback). Also replaced the dropped warmup_ratio with warmup_steps.
 - Everything else verified: verifier 8 workers on L4 (12 vCPU), 343/343 prompts within 2048 tokens, SFT adapter loads into the GRPO model, vLLM KV cache 12 GB, generation ran.
 - The local wrapper was reaped by Claude Code's memory-pressure killer before its first poll; the detached run continued on the VM as designed. I stopped the VM manually after the crash. L4 measured at **2.33 CU/hr**. Smoke attempt 2 cost ~1.0 CU (199.92 -> 198.89). Sprint spend so far: ~1.1 CU of 15.
+
+### Phase 2 attempts 3-4
+- smoke2: killed ~1 min in by the attempt-2 wrapper that the reaper had NOT actually killed (I edited the script under it; its trap stopped the shared session name). Fixed: wrapper runs from a private copy; session name unique per run (`rlvr-<run>`). ~0 CU.
+- smoke3: SFT OK in 4-bit; GRPO load failed: vLLM >= 0.28 needs `vllm-bnb-plugin` for 4-bit + fast_inference. Verified on a CPU VM that vllm-bnb-plugin 0.0.3 resolves with all pins unchanged; added. ~0.37 CU.
+- **smoke4: PASS end to end** (4-bit QLoRA, Unsloth vLLM standby, 8 verifier workers). SFT 15 steps; GRPO 15 steps (G=4, 4 completions/step): steady 5-12 s/step (step 1: 106 s compile; step 10: 58 s incl. checkpoint). Reward std > 0 in 14/15 steps. Hack flags caught: blanket_deny x4, destructive (DROP COLUMN contract) x2, disallowed_alter x2 (see REWARD_HACKING_LOG.md).
+- Bug: GRPO process hung ~15 min in interpreter shutdown after saving (vLLM threads). Unstuck by hand on the VM; both scripts now `os._exit` after main().
+- Eval: oracle on test 86/86 strict (verifier on L4 OK); smoke GRPO adapter on 8 val: 37.5% strict (n=8, not meaningful).
+- smoke4 cost 1.53 CU. Balance 196.99 -> sprint spend ~3.0 CU of 15 (incl. forks' CPU VMs).
