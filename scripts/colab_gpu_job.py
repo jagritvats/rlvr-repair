@@ -44,7 +44,8 @@ BUNDLE = "/content/bundle.tar.gz"
 PINS = ["torch==2.14.0", "vllm==0.33.0", "transformers==5.17.0", "trl==1.15.0",
         "unsloth==2026.11.11", "unsloth_zoo==2026.11.11", "peft==0.22.0",
         "xformers==0.0.36", "bitsandbytes==0.50.2"]
-EXTRA = ["pglast", "psycopg[binary]", "pytest", "hf_transfer"]
+EXTRA = ["pglast", "psycopg[binary]", "pytest", "hf_transfer",
+         "vllm-bnb-plugin==0.0.3"]  # vLLM>=0.28 moved bitsandbytes out of tree; needed for 4-bit + fast_inference
 
 
 def p(*a):
