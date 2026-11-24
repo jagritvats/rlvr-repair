@@ -19,6 +19,13 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - Guard extended: SECURITY DEFINER functions and views rejected (unprobed RLS side doors). 29 tests pass.
 - **Phase 0 complete.**
 
-## Phase 1 (in progress)
-- Parallel forks: RLS generator (`tasks/gen/rls_gen.py`, session gen-rls), migration generator (`tasks/gen/mig_gen.py`, session gen-mig), training/eval harness (session harness-cpu, CPU-only API checks). Each fork uses an isolated `colab --config` file and stops its own CPU VM.
-- Long GPU phases will run as detached processes on a persistent L4 session polled by short `colab exec` calls, so a sleeping laptop cannot kill a run.
+## Phase 1: benchmark build and sanity (complete)
+- Generators: `tasks/gen/rls_gen.py` (28 domains, 14 bug types, 1-2 bugs per task, 2-3 tenants, text/int/uuid ids, 5 GUC names) and `tasks/gen/mig_gen.py` (22 domains, 12 unsafe patterns incl. FK, NOT NULL, volatile default, int->bigint expand+trigger, PK USING INDEX).
+- `scripts/build_dataset.py`: 469 tasks, train 343 (200 rls / 143 mig), val 40 (25/15), test 86 (50/36). No template and no table name is shared between splits, across families too (3 migration table names renamed to guarantee this). Manifest sha256 identical when rebuilt on the VM.
+- `scripts/check_gen.py --gen all` on dev-cpu: reference strict_pass **469/469**, negatives failing **1465/1465**; median 57 ms (rls) / 53 ms (mig), **31.3 ms/rollout amortized** on 2 workers.
+- PG16 facts found by the migration fork: `DEFAULT now()` does not rewrite (STABLE), `numeric(10,2)->(12,2)` does not rewrite; only volatile defaults and int->bigint are used as rewrite examples.
+- Verifier fix: an assertion that returns zero rows now counts as False instead of crashing.
+- dev-cpu stopped. Balance 199.94 CU (Phases 0-1 cost ~0.06 CU).
+
+## Phase 2 (next)
+- Waiting on the harness fork (train_rlvr.py, eval_ladder.py, colab_gpu_job.py, frontier_baseline.py). Then a 15-step SFT + 15-step GRPO smoke run on L4 (~1 CU).
