@@ -57,7 +57,8 @@ writes (`SHARE` or stronger) on a live, populated table **while doing O(table) w
 Brief metadata-only `ACCESS EXCLUSIVE` operations are safe: `ADD COLUMN` without a volatile default,
 `ADD CONSTRAINT ... NOT VALID`, `SET DEFAULT`, and `... USING INDEX`. `CONCURRENTLY` statements run in
 autocommit under `SHARE UPDATE EXCLUSIVE`. The classification is catalog-based, so it is deterministic and
-independent of machine speed. The end state is checked with name-agnostic assertions plus must-fail and
+independent of machine speed. Known blind spot: brief metadata-only `ACCESS EXCLUSIVE` operations that
+still queue behind long transactions (e.g. `DROP INDEX` without `CONCURRENTLY`) count as safe; no task depends on them. The end state is checked with name-agnostic assertions plus must-fail and
 must-succeed DML probes, and the original data must be unchanged.
 
 ## Layout

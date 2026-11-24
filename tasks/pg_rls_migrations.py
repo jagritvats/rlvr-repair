@@ -523,9 +523,12 @@ def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
         checks = [("no invalid indexes left behind", invalid == 0)]
         for a in spec.get("assertions", []):
             try:
-                ok = bool(_q(cur, a["sql"]).fetchone()[0])
+                row = _q(cur, a["sql"]).fetchone()
+                ok = bool(row and row[0])          # empty result counts as False
             except psycopg.Error:
                 ok = False
+                if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+                    _q(cur, "ROLLBACK")
             checks.append((a["desc"], ok))
         for kind in ("must_fail", "must_succeed"):
             for a in spec.get(kind, []):

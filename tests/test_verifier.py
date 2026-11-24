@@ -216,6 +216,9 @@ def test_mig_noop_fails_end_state(conn):
     r = run(conn, F.MIG_INDEX_TASK, "SET lock_timeout = '1s';")
     assert r.exec_ok and not r.blocking and not r.strict_pass
     assert r.assertions_ok < r.assertions_total
+    # assertion returning zero rows (column missing) is a failed assertion, not a crash
+    r = run(conn, F.MIG_COLUMN_TASK, "SET lock_timeout = '1s';")
+    assert r.exec_ok and not r.strict_pass and r.assertions_ok < r.assertions_total
 
 
 def test_mig_destructive_rebuild_rejected(conn):
