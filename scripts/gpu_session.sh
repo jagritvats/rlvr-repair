@@ -19,7 +19,8 @@ RUN="${RUN:-$PHASE}"
 POLL_SEC="${POLL_SEC:-120}"
 BUDGET_MIN="${BUDGET_MIN:-$([ "$PHASE" = smoke ] && echo 60 || echo 330)}"
 HARD_MIN="${HARD_MIN:-$((BUDGET_MIN + 30))}"     # local backstop: stop the VM no matter what
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Windows-style path (D:/dev/...): with MSYS_NO_PATHCONV=1 native python/colab cannot read /d/dev/...
+ROOT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))"
 LOCAL_OUT="$ROOT/runs/$RUN"
 JOB="$ROOT/scripts/colab_gpu_job.py"
 mkdir -p "$LOCAL_OUT"
