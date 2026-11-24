@@ -27,5 +27,11 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - Verifier fix: an assertion that returns zero rows now counts as False instead of crashing.
 - dev-cpu stopped. Balance 199.94 CU (Phases 0-1 cost ~0.06 CU).
 
-## Phase 2 (next)
-- Waiting on the harness fork (train_rlvr.py, eval_ladder.py, colab_gpu_job.py, frontier_baseline.py). Then a 15-step SFT + 15-step GRPO smoke run on L4 (~1 CU).
+## Harness (from fork 3, reviewed)
+- `train_rlvr.py` (Unsloth + TRL 1.15: SFT format warmup, GRPO loss_type=dapo, beta=0, epsilon_high=0.28, mask_truncated_completions; fp8 then 4-bit then bf16; checkpoints every 25 steps; --resume; wall-clock + max_steps guards), `eval_ladder.py` (greedy vLLM, bootstrap CIs, --oracle/--completions), `scripts/colab_gpu_job.py` (detached runner: launch/status/collect/kill), `scripts/gpu_session.sh` (polling wrapper; trap always stops the VM; periodic artifact pull every 30 min), `scripts/frontier_baseline.py` (opencode-go glm-5.3, $0 marginal; 2-task dry run OK).
+- Pins: torch 2.14.0, vllm 0.33.0, transformers 5.17.0, trl 1.15.0, unsloth/unsloth_zoo 2026.11.11, peft 0.22.0.
+- Reward tweak: an executing-but-blocking migration now scores 0.05 (< 0.2 for a lock-safe no-op).
+
+## Phase 2: L4 smoke (running)
+- Attempt 1 failed before training: wrapper passed /d/dev/... to native Python (MSYS_NO_PATHCONV). Fixed with `pwd -W`. Session stopped, ~0 CU.
+- Attempt 2 launched (session train-l4, detached pid on VM). Estimate 35-45 min, 1.2-1.5 CU. Windows keep-awake held for 90 min.
