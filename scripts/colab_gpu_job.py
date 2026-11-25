@@ -14,7 +14,7 @@ Driven by env vars (colab exec cannot pass argv):
   BUDGET_MIN = total wall-clock budget for the phase (default smoke 60, full 330)
   GRPO_STEPS = GRPO max steps for full (default 400)
   TRAINV2_VARIANT (prog | prog+grok) / TRAINV2_SEED (0|1|2) / TRAINV2_SFT_EPOCHS / TRAINV2_SFT_MIN / TRAINV2_GRPO_STEPS / TRAINV2_GRPO_MIN /
-  TRAINV2_GRPO_LR / TRAINV2_RESERVE_MIN / TRAINV2_GATE_VAL / TRAINV2_GATE_FORMAT   (trainv2 phase, RUNBOOK_TRAIN_V2.md)
+  TRAINV2_GRPO_LR / TRAINV2_RESERVE_MIN / TRAINV2_SFT_RESERVE / TRAINV2_GATE_VAL / TRAINV2_GATE_FORMAT   (trainv2 phase, RUNBOOK_TRAIN_V2.md)
   JOB_ROOT   = /content (override only for the local CPU dry-run), PHASE_DRY = 1 for that dry-run
   MODEL      = base model (default unsloth/Qwen3-4B)
   COLLECT    = light | full                (collect; light skips optimizer states)
@@ -238,7 +238,7 @@ def run_phase(phase: str, run: str) -> None:
         step(out, "sft_full_v2", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out} "
                                  f"--sft-examples {n_train} --sft-epochs {epochs} --sft-save-steps {save} "
                                  f"--sft-save-limit 0 --sft-final-name sft-full-v2 --seed {tseed} "
-                                 f"--wall-clock-min {min(sft_cap, left(130)):.0f} --resume" + plan)
+                                 f"--wall-clock-min {min(sft_cap, left(float(os.environ.get('TRAINV2_SFT_RESERVE', '130')))):.0f} --resume" + plan)
         if DRY:   # stand-in adapter so the selection / eval plumbing runs end to end
             os.makedirs(f"{out}/sft-full-v2", exist_ok=True)
             open(f"{out}/sft-full-v2/adapter_model.safetensors", "a").close()

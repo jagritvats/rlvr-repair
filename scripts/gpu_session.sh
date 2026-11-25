@@ -91,11 +91,17 @@ cleanup() {
   exit $rc
 }
 
-echo "[gpu_session] usage before:"; colab usage
+echo "[gpu_session] usage before:"; timeout 60 colab usage || true
 trap cleanup EXIT INT TERM          # armed before `colab new` so a half-created VM is still stopped
 if [ "${ATTACH:-0}" != 1 ]; then
   colab new -s "$SESSION" --gpu L4
   VM_T0=$(date +%s)
+  # record which VM is ours (name -> host id) and refuse anything that is not the required GPU (hardware match)
+  timeout 60 colab sessions 2>&1 | grep "\[$SESSION\]" > "$LOCAL_OUT/session_id.txt" || true
+  echo "[gpu_session] own session: $(cat "$LOCAL_OUT/session_id.txt")"
+  if [ -n "${REQUIRE_HW:-}" ] && ! grep -q "Hardware: $REQUIRE_HW" "$LOCAL_OUT/session_id.txt"; then
+    echo "[gpu_session] session is not $REQUIRE_HW; stopping it"; exit 3
+  fi
 fi
 
 if [ "${ATTACH:-0}" != 1 ]; then

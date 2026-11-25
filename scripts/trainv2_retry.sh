@@ -1,102 +1,124 @@
 #!/usr/bin/env bash
-# Data v2 retraining launcher for ONE run = (variant, seed) (RUNBOOK_TRAIN_V2.md). Modelled on runs/passk/retry.sh and
-# scripts/grpofull_retry.sh.
+# Data v2 retraining launcher for ONE run = (variant, seed) (RUNBOOK_TRAIN_V2.md). Modelled on runs/passk/retry.sh,
+# scripts/grpofull_retry.sh and the seeds worker's scripts/seeds_retry.sh.
 #   bash scripts/trainv2_retry.sh <variant> <seed>       variant: prog | prog+grok   seed: 0 | 1 | 2
 # One L4 VM per run, session name rlvr-v2-<variant>-s<seed> (variant "prog+grok" is written "prog_grok"). The run does
 # SFT-full-v2 (train seed 3407+seed) -> gate -> GRPO from THAT run's selected SFT adapter (seed-matched) -> evals.
 #
+# The account gets ONE L4 at a time, shared with other workers, so runs are strictly sequential (no lanes).
 # Guards / stop rules (any failure: no launch, exit 1):
-#   * per-session duplicate guard: never launch if rlvr-v2-<variant>-s<seed> already exists or its results are
-#     already downloaded; never relaunch after a VM was obtained ("Session READY")
-#   * parallelism: at most MAX_PARALLEL (default 2) Colab sessions at once; a local lock (mkdir) serialises the
-#     "count sessions -> colab new -> Session READY" window across launchers, so two lanes cannot both create a VM
-#   * CU cap: the first launch records the starting balance in $RUNS/cu_ledger.txt; a run is launched only if
-#     (start - balance) + RUN_CU_MAX * (in-flight rlvr-v2 sessions + 1) <= CU_CAP (default 40, RUN_CU_MAX 7.5)
-#   * VM age: gpu_session.sh HARD_MIN (default 240 min) kills and stops the VM no matter what
+#   * preconditions (polled every PRE_POLL_SEC): WAIT_FILE exists (default: the seeds worker's RESULTS_SEEDS.md) and
+#     `colab sessions` lists no BLOCK_RE session (rlvr-grpofull, rlvr-seeds-*) and no other L4 session
+#   * per-session duplicate guard: never launch if rlvr-v2-<variant>-s<seed> already exists, if its results are
+#     already downloaded, if any earlier attempt logged "Session READY", or if session_id.txt records a VM of ours
+#   * hardware: REQUIRE_HW=L4 (gpu_session.sh stops a non-L4 VM, after READY, so it is never retried)
+#   * orphan guard: a refused attempt after which a new L4 host appears stops retrying (left for a human)
+#   * CU cap: every attempt's balance before/after is ledgered in $R/cu.txt; spent = sum over all runs of the
+#     campaign ($RUNS/*/cu.txt). HARD_MIN (VM age kill) is shrunk so that spent + (HARD_MIN + SLACK_MIN)/60 * CU_RATE
+#     <= CU_CAP, BUDGET_MIN = min(225, HARD_MIN - 15) (in-VM caps shrink to fit); no launch if HARD_MIN < MIN_HARD_MIN
+#   * VM age: gpu_session.sh HARD_MIN kills and stops the VM no matter what; cleanup stops only $SESSION
 set -u
+if [ -z "${TRAINV2_RETRY_COPY:-}" ]; then   # run from a private copy: editing this file can never corrupt a live loop
+  export TRAINV2_RETRY_WT="$(cd "$(dirname "$0")/.." && pwd)"
+  _c="$(mktemp "${TMPDIR:-/tmp}/trainv2_retry.XXXXXX.sh")"; cp "$0" "$_c"
+  TRAINV2_RETRY_COPY=1 exec bash "$_c" "$@"
+fi
 VARIANT="${1:?usage: trainv2_retry.sh prog|prog+grok SEED}"
 SEED="${2:?usage: trainv2_retry.sh prog|prog+grok SEED}"
 case "$VARIANT" in prog|prog+grok) ;; *) echo "variant must be prog or prog+grok"; exit 1;; esac
 case "$SEED" in 0|1|2) ;; *) echo "seed must be 0, 1 or 2"; exit 1;; esac
-WT="$(cd "$(dirname "$0")/.." && pwd)"
+WT="$TRAINV2_RETRY_WT"
 TAG="$(echo "$VARIANT" | tr '+' '_')"
 RUNS="${RUNS:-E:/dev/research/trackA/train_v2_runs}"       # Windows-style: native colab.exe cannot read /e/...
 R="$RUNS/${TAG}_s$SEED"
 SESSION="rlvr-v2-$TAG-s$SEED"
-MAX_PARALLEL="${MAX_PARALLEL:-2}"
-CU_CAP="${CU_CAP:-40}"
-RUN_CU_MAX="${RUN_CU_MAX:-7.5}"
-LOCK="$RUNS/.launch.lock"
+CU_CAP="${CU_CAP:-22}"
+CU_RATE="${CU_RATE:-2.4}"            # CU per hour of one L4 (measured 2.33/h on 2026-11-26), planning value
+SLACK_MIN="${SLACK_MIN:-20}"         # VM minutes beyond HARD_MIN: poll latency + collect + downloads + stop
+MAX_HARD_MIN="${MAX_HARD_MIN:-240}"
+MIN_HARD_MIN="${MIN_HARD_MIN:-150}"
+WAIT_FILE="${WAIT_FILE:-E:/dev/research/trackA/seeds/RESULTS_SEEDS.md}"
+BLOCK_RE="${BLOCK_RE:-\[(rlvr-grpofull|rlvr-seeds-[A-Za-z0-9_.-]*)\]}"
+PRE_POLL_SEC="${PRE_POLL_SEC:-300}"
+TRIES="${TRIES:-40}"; WAIT_SEC="${WAIT_SEC:-180}"
 cd "$WT"
 export MSYS_NO_PATHCONV=1 PYTHONIOENCODING=utf-8
 mkdir -p "$R"
 rm -f "$R/retry.finished"
-finish() { [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$SESSION" ] && rm -rf "$LOCK"; touch "$R/retry.finished"; }
-trap finish EXIT
+trap 'touch "$R/retry.finished"' EXIT
+log() { echo "$(date '+%F %T') $*"; }
 
 if [ "$VARIANT" = "prog+grok" ] && [ ! -f data/pg_rls_migrations_v2/train_grok.jsonl ]; then
   echo "prog+grok needs data/pg_rls_migrations_v2/train_grok.jsonl (not produced; see DATA_V2.md)"; exit 1
 fi
-python -m pytest -q tests/test_gen_v2.py -k "manifest or deterministic or select_v2" >/dev/null 2>&1 \
-  || { echo "data v2 integrity tests failed; NOT launching"; exit 1; }
-
-acquire_lock() {   # mkdir is atomic; a lock older than 30 min is stale (its holder died)
-  while ! mkdir "$LOCK" 2>/dev/null; do
-    if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then echo "removing stale lock"; rm -rf "$LOCK"; continue; fi
-    sleep 20
-  done
-  echo "$SESSION" > "$LOCK/owner"
-}
-release_lock() { [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$SESSION" ] && rm -rf "$LOCK"; }
+# data integrity tests need psycopg (WSL rlvr-venv; the Windows interpreters lack it)
+WT_WSL="/mnt/$(echo "${WT:1:1}" | tr 'A-Z' 'a-z')${WT:2}"
+wsl bash "$WT_WSL/scripts/wsl_data_tests.sh" > "$R/data_tests.log" 2>&1 \
+  || { log "data v2 integrity tests failed (see $R/data_tests.log); NOT launching"; exit 1; }
+log "data v2 integrity tests: $(tail -1 "$R/data_tests.log")"
 
 sessions() { timeout 60 colab sessions 2>&1; }
-n_active() { echo "$1" | grep -o '\[[A-Za-z0-9_.-]*\]' | sort -u | wc -l; }
-n_v2() { echo "$1" | grep -o '\[rlvr-v2-[A-Za-z0-9_.-]*\]' | sort -u | wc -l; }
-
-cu_ok() {   # $1 = number of in-flight rlvr-v2 sessions
-  local bal start
-  bal="$(timeout 60 colab usage 2>&1 | sed -n 's/.*Current balance: *\([0-9.]*\).*/\1/p' | head -1)"
-  [ -z "$bal" ] && { echo "could not read the CU balance"; return 1; }
-  [ -f "$RUNS/cu_ledger.txt" ] || echo "$bal" > "$RUNS/cu_ledger.txt"
-  start="$(head -1 "$RUNS/cu_ledger.txt")"
-  python - "$start" "$bal" "$1" "$RUN_CU_MAX" "$CU_CAP" <<'EOF'
-import sys
-start, bal, inflight, run_max, cap = map(float, sys.argv[1:])
-need = (start - bal) + run_max * (inflight + 1)
-print(f"CU: start {start:.2f}, balance {bal:.2f}, spent {start - bal:.2f}, in flight {int(inflight)}, "
-      f"projected {need:.2f} / cap {cap:.0f}")
-sys.exit(0 if need <= cap else 1)
-EOF
+balance() { timeout 60 colab usage 2>&1 | sed -n 's/.*Current balance: *\([0-9.]*\).*/\1/p' | head -1; }
+spent() {   # CU spent by this campaign so far: sum of (before - after) over every ledgered attempt
+  # line: "attempt <i> before <b0> after <b1> ..."; a leftover cu.txt.tmp is an attempt that died without 'after'
+  if ls "$RUNS"/*/cu.txt.tmp >/dev/null 2>&1; then echo INCOMPLETE; return; fi
+  cat "$RUNS"/*/cu.txt 2>/dev/null | awk '$1=="attempt"{ if ($6=="" || $6=="UNKNOWN") bad=1; else s+=$4-$6 }
+    END{ if (bad) print "INCOMPLETE"; else printf "%.2f\n", s+0 }'
 }
 
-for i in 1 2 3 4 5 6; do
-  if [ -f "$R/out.tar.gz" ] || [ -f "$R/out_results.tar.gz" ]; then echo "results already downloaded; NOT launching"; exit 0; fi
-  acquire_lock
+guards() {   # $1 = sessions output; exit on any duplicate-VM condition
+  if echo "$1" | grep -q "\[$SESSION\]"; then log "$SESSION already exists; NOT launching"; exit 1; fi
+  if [ -f "$R/out_results.tar.gz" ] || [ -f "$R/out.tar.gz" ]; then log "results already downloaded; NOT launching"; exit 0; fi
+  if ls "$R"/wrapper*.log >/dev/null 2>&1 && grep -aq "Session READY" "$R"/wrapper*.log; then
+    log "an earlier attempt already got a VM; NOT launching"; exit 1; fi
+  if [ -s "$R/session_id.txt" ]; then log "$R/session_id.txt exists ($(cat "$R/session_id.txt")); NOT launching"; exit 1; fi
+  if [ -f "$RUNS/STOP" ]; then log "$RUNS/STOP exists; NOT launching"; exit 1; fi
+}
+
+for i in $(seq 1 "$TRIES"); do
+  # preconditions: the queue ahead of us (seeds worker finished, grpofull/seeds VMs gone, no other L4 in use)
   while true; do
     s="$(sessions)"; rc=$?
-    if echo "$s" | grep -q "\[$SESSION\]"; then echo "$(date +%T) $SESSION already exists; NOT launching"; exit 1; fi
-    if [ $rc -eq 0 ] && { echo "$s" | grep -q "No active sessions" || [ "$(n_active "$s")" -lt "$MAX_PARALLEL" ]; }; then
-      break
-    fi
-    echo "$(date +%T) waiting for a free slot ($(n_active "$s") active): $(echo "$s" | tr '\n' ' ' | cut -c1-160)"
-    release_lock; sleep 180; acquire_lock
+    guards "$s"
+    why=""
+    [ $rc -ne 0 ] && why="colab sessions failed (rc=$rc)"
+    [ -z "$why" ] && [ ! -f "$WAIT_FILE" ] && why="waiting for $WAIT_FILE"
+    [ -z "$why" ] && echo "$s" | grep -qE "$BLOCK_RE" && why="blocking session listed: $(echo "$s" | grep -oE "$BLOCK_RE" | tr '\n' ' ')"
+    [ -z "$why" ] && echo "$s" | grep -q "Hardware: L4" && why="another L4 session is listed: $(echo "$s" | grep 'Hardware: L4' | cut -c1-80)"
+    [ -z "$why" ] && break
+    log "$why; sleeping ${PRE_POLL_SEC}s"
+    sleep "$PRE_POLL_SEC"
   done
-  inflight=$(echo "$s" | grep -q "No active sessions" && echo 0 || n_v2 "$s")
-  cu_ok "$inflight" || { echo "CU cap reached; NOT launching"; exit 1; }
+  # CU cap: shrink the VM-age limit so even the worst case stays under the cap
+  sp="$(spent)"
+  [ "$sp" = "INCOMPLETE" ] && { log "an earlier attempt has no 'after' balance in the ledger; NOT launching"; exit 1; }
+  read -r HARD BUDGET <<<"$(python -c "
+import math; cap, sp, rate, slack, mx = $CU_CAP, $sp, $CU_RATE, $SLACK_MIN, $MAX_HARD_MIN
+h = min(mx, math.floor((cap - sp) / rate * 60) - slack); print(h, min(225, h - 15))")"
+  log "CU: cap $CU_CAP, spent $sp, rate $CU_RATE/h -> HARD_MIN $HARD BUDGET_MIN $BUDGET (worst case $(python -c "print(round($sp + ($HARD + $SLACK_MIN) / 60 * $CU_RATE, 2))") CU)"
+  if [ "$HARD" -lt "$MIN_HARD_MIN" ]; then log "CU cap: HARD_MIN $HARD < $MIN_HARD_MIN; NOT launching (campaign stops)"; exit 1; fi
   [ -f "$R/wrapper.log" ] && mv "$R/wrapper.log" "$R/wrapper.fail$i.log"
+  before_hosts="$(echo "$s" | grep -oE 'gpu-[a-z0-9-]+' | sort)"
+  b0="$(balance)"
+  [ -z "$b0" ] && { log "could not read the CU balance; retrying"; sleep 60; continue; }
+  echo "attempt $i before $b0 after" >> "$R/cu.txt.tmp"   # completed below; moved into cu.txt only when 'after' is known
+  log "attempt $i start (balance $b0); sessions: $(echo "$s" | tr '\n' ' ' | cut -c1-200)"
   TRAINV2_VARIANT="$VARIANT" TRAINV2_SEED="$SEED" LOCAL_OUT="$R" RUN="v2_${TAG}_s$SEED" SESSION="$SESSION" \
-    BUDGET_MIN="${BUDGET_MIN:-225}" HARD_MIN="${HARD_MIN:-240}" MAX_VM_MIN="${MAX_VM_MIN:-255}" POLL_SEC=120 \
-    PULL_MIN=30 EXEC_TIMEOUT=300 bash scripts/gpu_session.sh trainv2 > "$R/wrapper.log" 2>&1 &
-  wpid=$!
-  # hold the lock until this VM exists (or the wrapper gave up), so another lane counts it
-  for _ in $(seq 1 120); do
-    grep -aq "Session READY" "$R/wrapper.log" 2>/dev/null && break
-    kill -0 "$wpid" 2>/dev/null || break
-    sleep 5
-  done
-  release_lock
-  wait "$wpid"
-  if grep -aq "Session READY" "$R/wrapper.log"; then echo "attempt $i got a VM; wrapper finished; never relaunching"; exit 0; fi
-  echo "attempt $i: no L4 at $(date +%T)"
-  sleep 60
+    BUDGET_MIN="$BUDGET" HARD_MIN="$HARD" MAX_VM_MIN="$((HARD + 10))" POLL_SEC=120 REQUIRE_HW=L4 \
+    PULL_MIN=30 EXEC_TIMEOUT=300 bash scripts/gpu_session.sh trainv2 > "$R/wrapper.log" 2>&1
+  wrc=$?
+  b1="$(balance)"; for _ in 1 2 3; do [ -n "$b1" ] && break; sleep 30; b1="$(balance)"; done
+  rm -f "$R/cu.txt.tmp"
+  echo "attempt $i before $b0 after ${b1:-UNKNOWN} at $(date '+%F %T') wrapper_rc $wrc" >> "$R/cu.txt"
+  echo -e "$(date '+%F %T')\t$SESSION\tattempt $i\tbefore $b0\tafter ${b1:-UNKNOWN}" >> "$RUNS/cu_ledger.tsv"
+  log "attempt $i wrapper rc=$wrc; balance $b0 -> ${b1:-UNKNOWN}"
+  [ -z "$b1" ] && { log "could not read the balance after the attempt; stopping"; exit 1; }
+  if grep -aq "Session READY" "$R/wrapper.log"; then log "attempt $i got a VM; wrapper finished; never relaunching"; exit 0; fi
+  after_hosts="$(sessions | grep -oE 'gpu-[a-z0-9-]+' | sort)"
+  new="$(comm -13 <(echo "$before_hosts") <(echo "$after_hosts") | grep -- '-l4-' | tr '\n' ' ')"
+  if [ -n "${new// /}" ]; then log "new L4 host(s) appeared during a refused attempt: $new; NOT retrying"; exit 1; fi
+  log "attempt $i: no L4: $(grep -aiE 'error|unavail|toomany|quota|refused' "$R/wrapper.log" | head -3 | tr '\n' ' ' | cut -c1-300)"
+  sleep "$WAIT_SEC"
 done
+log "no L4 after $TRIES attempts"
+exit 1
