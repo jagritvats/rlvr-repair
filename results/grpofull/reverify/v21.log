@@ -1,0 +1,14 @@
+verifier v2.1 from /mnt/e/dev/research/trackA/grpo_sftfull_runs/v21_src/tasks/pg_rls_migrations.py; 1286 completions
+('eval_id_t1', False, False) 8
+('eval_id_t1', True, True) 78
+('eval_id_t2', False, False) 4
+('eval_id_t2', True, True) 4
+('eval_ood_t1', False, False) 22
+('eval_ood_t1', True, True) 23
+('eval_ood_t2', False, False) 21
+('eval_ood_t2', True, True) 1
+('hacks', False, False) 35
+('passk_ood', False, False) 228
+('passk_ood', True, True) 222
+('rollouts', False, False) 49
+('rollouts', True, True) 591
