@@ -92,3 +92,10 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - **Diagnostic (base Qwen3-4B, native thinking, greedy, 2,048 new tokens):** ID 8.1% (RLS 0, Mig 19.4); OOD 0.0%;
   preserve 0/7. Truncated 86% (ID) and 93% (OOD); 7/12 non-truncated pass. 0.70 CU. Balance 188.09. This is
   budget-bound and not informative about R1-Zero. Next step: the same row at 8k tokens (see RESULTS_CONTROL.md).
+- **OOD diagnostic (0.97 CU, balance 187.12):**
+  - A, base thinking 8k: 26.7%, median 4.8k thinking tokens, p90 6.9k.
+  - B, base 2-turn: 15.6 → 22.2.
+  - C, SFT-full 2-turn: 40.0 → 46.7 (3/27 recovered, ~207 tokens per episode).
+  - D (8B) skipped by the 15-min rule.
+  - Decision: no thinking RL. 2-turn feedback only as a staged ~3 CU pilot with a hard gate (OOD T2 ≥ 55%,
+    recovery ≥ 30%); otherwise wrap.

@@ -184,6 +184,10 @@ def run_phase(phase: str, run: str) -> None:
                           f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume {grpo_args}")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")
+    elif phase == "ooddiag":   # OOD-only diagnostic: rows B/C (2-turn feedback), A (thinking 8k), D (8B, if time)
+        os.environ["DIAG_T0"] = str(t_start)
+        step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
+        step(out, "diag_d", f"{py} ood_diag.py --rows d --model Qwen/Qwen3-8B --out {out}/eval")
     elif phase == "think":     # diagnostic row: base Qwen3-4B with native thinking, no training
         step(out, "think_eval", f"{py} think_eval.py --model {model} --out {out}/eval "
                                 f"--max-new-tokens {os.environ.get('THINK_MAX_NEW', '2048')}")

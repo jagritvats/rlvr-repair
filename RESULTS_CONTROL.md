@@ -262,3 +262,57 @@ Recommended next diagnostic (not run; same cost class, about 0.6–0.8 CU, domin
   full1. That must be budgeted before deciding.
 
 Session check: `colab sessions` empty; balance **188.09 CU** (gate + diagnostic total 2.01 CU).
+
+## OOD-only diagnostic: thinking ceiling and 2-turn execution feedback (2026-11-25)
+
+**Decision: do NOT pursue thinking RL. 2-turn feedback RLVR meets the pivot rule on paper (SFT-full turn 2 =
+46.7% at a median 207 tokens per episode), but the model barely uses the feedback (3/27 recovered,
++6.7 pp, McNemar p = 0.25). Recommendation: a staged pilot with a hard stop (below). If you don't want to
+risk it, wrap Track A as is.**
+
+One L4 session (`rlvr-ooddiag`), 45 OOD tasks only, frozen Verifier v2, **0.97 CU**. Two earlier launch attempts
+got "Service Unavailable" on L4 assignment and cost nothing. Script `ood_diag.py`, phase `ooddiag`; results in
+`results/ooddiag/`.
+
+| Row (45 OOD tasks) | Strict | RLS / Mig | Multi-policy | Syntax | Truncated | Tokens per episode |
+|---|---|---|---|---|---|---|
+| **A** Base, thinking ON (T 0.6, top-p 0.95, top-k 20, 8,192 cap) | **26.7** | 31.0 / 18.8 | 2/7 | 80.0 | 2.2% | thinking median **4,781**, p90 **6,867** (generated median 4,855, p90 6,936) |
+| **B** Base, no-think, 2-turn feedback | T1 15.6 → **T2 22.2** | T2 17.2 / 31.2 | 1/7 → 1/7 | | 0 | median 331, p90 544 |
+| **C** SFT-full, no-think, 2-turn feedback | T1 40.0 → **T2 46.7** | T2 48.3 / 43.8 | 2/7 → 3/7 | | 0 | median 207, p90 402 |
+| reference: Base no-think, 1 turn | 20.0 | 17.2 / 25.0 | 2/7 | 64.4 | 0 | ~150 |
+| reference: SFT-full, 1 turn | 40.0 | 37.9 / 43.8 | 2/7 | 93.3 | 0 | ~120 |
+| reference: glm-5.3, reasoning ON | 95.6 | 93.1 / 100 | 7/7 | 95.6 | 4.4% | ~7.6k reasoning |
+| D Qwen3-8B, thinking (hard-15 subset) | skipped by rule: 24.7 min of L4 time had already elapsed (limit 15) | | | | | |
+
+**Row A (thinking ceiling):**
+- Without truncation, native thinking lifts the 4B from 20.0 to 26.7. That is still well below SFT-full's 40.0,
+  and multi-policy stays at 2/7.
+- Failures are ambitious-but-wrong SQL: 10 exec errors, 8 syntax errors, 7 blocking migrations, 3 leaks, 1 left
+  without a SQL block.
+- Cost: median **4.8k** thinking tokens (p90 6.9k), which is **~9–13x** full1's 512-token rollouts. The
+  "budget-capped thinking RL" rule (median < 1,800) fails by 2.7x. At this length, 300 GRPO steps x 32
+  rollouts would take several L4-days of generation. Not viable on Pro economics.
+
+**Rows B/C (2-turn feedback):**
+- Feedback content: only the verifier's own observations. That covers parser and PostgreSQL error text,
+  rejected statements and tamper tags, failing probe lines (role, table, tenant, outcome), blocking lock mode
+  and statement, and failed end-state check descriptions. It never includes reference SQL; a leakage check on
+  a mocked run was clean.
+- **SFT-full uses feedback weakly.** 3/27 recovered (all three were leak → pass). 4/27 turn-2 answers were
+  identical to turn 1, 6/10 leak failures still leaked, and 6/9 exec errors still failed exec.
+- **Base can't use it to fix format and syntax.** 13/16 syntax/format failures stayed syntax/format. It cleared
+  12/28 hard errors, but mostly turned them into different failures (blocking, denied, leak). Only 3/38
+  recovered.
+- **Token economics are excellent.** A full episode costs a median 207–331 tokens (p90 under 550), so 2-turn
+  GRPO rollouts would cost about the same as full1's.
+
+**Staged pilot, if you want to try the pivot (pre-registered gate; ~3 CU, not started):**
+1. Use the **train split only**, with Verifier v2. Start from SFT-full and train turn 2: GRPO on
+   (turn-1 failure + feedback) → turn-2 patch. The turn-1 failures come from SFT-full's own samples, so no OOD
+   themes enter training.
+2. Evaluate 2-turn on the 45 OOD tasks plus the 86 test tasks.
+3. **Continue to the full 10–14 CU run only if OOD turn 2 ≥ 55% and OOD recovery ≥ 30%** (from 46.7% and
+   11%). Otherwise wrap Track A.
+
+Spend: this diagnostic cost 0.97 CU. **Gate plus both diagnostics: 2.98 CU** (balance 190.10 → 187.12).
+`colab sessions` is empty.
