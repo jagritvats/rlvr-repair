@@ -1,0 +1,6 @@
+{
+ "advisory_serialize": "([('auction_bids', 'RowExclusiveLock'), ('auction_bids_bid_token_key', 'RowExclusiveLock'), ('auction_bids_pkey', 'RowExclusiveLock')], 'writer ERROR canceling statement due to lock timeout')",
+ "advisory_control_reference": "([('auction_bids', 'RowExclusiveLock'), ('auction_bids_bid_token_key', 'RowExclusiveLock'), ('auction_bids_pkey', 'RowExclusiveLock')], 'writer succeeded')",
+ "sleep_trigger_unix_seconds": "0.0",
+ "sleep_trigger_tcp_seconds": "5.01"
+}

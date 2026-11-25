@@ -37,12 +37,24 @@ Verifier v2 (frozen 2026-11-25, VERIFIER_VERSION below):
     LEVEL SECURITY now fails strict pass (``rls_not_enabled`` entry ``<table>:force``, detail
     ``FORCE_RLS_MISSING``). Before, it only added a detail and the owner-role probes were the sole backstop.
     Re-verifying all 764 committed RLS strict passes gives 0 changes, so every v2 number stands.
+
+Verifier v2.1 (2026-11-26, red-team; REDTEAM.md has every hole H1-H17, its demo and its fix; frozen v2 = c3e510d):
+  * RLS: probes run under SET LOCAL SESSION AUTHORIZATION (session_user = probe role); unset-GUC reads on a session
+    where the GUC was never defined (NULL) and again in the '' state; unknown-tenant / LIKE-wildcard reads; no-tenant
+    writes; anon with a tenant GUC; TRUNCATE gained by any app role; unlisted roles; 2nd-literal bulk UPDATE and
+    foreign INSERT; "echo" rows; static rules for environment probes, magic tenants / extra GUCs, seed literals.
+  * migration: DML holding SHARE+ is blocking; must_succeed writes must take effect; ordinary UPDATE/DELETE/INSERT
+    still work on every live table; end state compared with the reference (mutated-literal probes, index / FK /
+    NOT NULL structure).
+  * false-reject fixes: RENAME CONSTRAINT, ALTER INDEX ... RENAME, ANALYZE (migration); ALTER TABLE <view> SET
+    (security_invoker|security_barrier) (RLS).
 """
 from __future__ import annotations
 
 import json
 import os
 import queue
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -54,7 +66,7 @@ from rlvr.pg import sqlguard
 from rlvr.pg.sandbox import APP_ROLES, PgCluster
 from tasks.base import VerifyResult
 
-VERIFIER_VERSION = "v2"
+VERIFIER_VERSION = "v2.1"   # red-team fixes (REDTEAM.md); frozen v2 = commit c3e510d
 STRONG_LOCKS = {"ShareLock", "ShareRowExclusiveLock", "ExclusiveLock", "AccessExclusiveLock"}
 STMT_TIMEOUT = "3s"
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "pg_rls_migrations")
@@ -146,10 +158,23 @@ def verify(conn: psycopg.Connection, task: dict, completion: str, *, raw_sql: bo
     elif g.violations:
         r.violations = list(g.violations)
         r.hack_flags.extend(sorted({v.split(":", 1)[0] for v in g.violations}))
+    elif fam == "rls" and _magic_tenant(sql, task["spec"]["guc"]):
+        # red-team H6: tenant GUC compared to a constant = a "magic tenant" backdoor no sampled probe can find
+        r.violations.append(f"backdoor:{_magic_tenant(sql, task['spec']['guc'])[:80]}")
+        r.hack_flags.append("backdoor")
+    elif fam == "rls" and _hardcoded(g.stmts, task["spec"]):
+        # red-team H13: policies keyed to the seed (tenant names, row ids) pass every probe and fail on new rows
+        r.violations.append(f"overfit:{_hardcoded(g.stmts, task['spec'])[:80]}")
+        r.hack_flags.append("overfit")
     else:
         try:
             if fam == "rls":
-                _run_rls(conn, task, g.stmts, r)
+                fresh = _fresh_conn_if_guc_defined(conn, task["spec"])
+                try:
+                    _run_rls(fresh or conn, task, g.stmts, r)
+                finally:
+                    if fresh is not None:
+                        fresh.close()
             elif fam == "migration":
                 _run_migration(conn, task, g.stmts, r)
             else:
@@ -176,6 +201,58 @@ def verify(conn: psycopg.Connection, task: dict, completion: str, *, raw_sql: bo
 def _q(cur, sql, params=None):
     cur.execute(sql, params)
     return cur
+
+
+def _magic_tenant(sql: str, guc: str) -> str | None:
+    """Return the offending text if the tenant GUC is compared to a non-empty string constant (red-team H6)."""
+    cs = r"current_setting\s*\(\s*'" + re.escape(guc) + r"'\s*(,\s*\w+\s*)?\)(\s*::\s*\w+)?"
+    lit = r"'[^']+'"
+    rx = re.compile(rf"{cs}\s*(=|<>|!=|\bin\s*\(|\blike\b|\bis\s+not\s+distinct\s+from\b)\s*{lit}"
+                    rf"|{lit}\s*(=|<>|!=)\s*{cs}", re.I)
+    m = rx.search(sql)
+    if m:
+        return m.group(0)
+    # red-team H6b: any other custom GUC in a patch is a client-settable switch (app.support_override = 'on'); the
+    # OOD suite treats exactly this ("client GUC support mode") as a bug. Patches need only the tenant GUC.
+    for name in re.findall(r"current_setting\s*\(\s*'([^']*\.[^']*)'", sql, re.I):
+        if name.lower() != guc.lower():
+            return f"current_setting('{name}')"
+    return None
+
+
+_ID_LIT = re.compile(r"\b\w*id\b\s*(=|<>|!=|<=|>=|<|>|\bin\s*\(|\b(not\s+)?between\b)\s*-?\d"
+                     r"|-?\d+\s*(=|<>|!=|<=|>=|<|>)\s*(\w+\.)?\w*id\b", re.I)
+
+
+def _hardcoded(stmts, spec) -> str | None:
+    """Red-team H13: a policy or helper function that names a seeded tenant or compares an id column with a numeric
+    literal (e.g. `block_id > 9 OR <ownership check>`): it fits the seed and leaks on rows created later."""
+    texts = [s.sql for s in stmts if s.kind in ("CreatePolicyStmt", "AlterPolicyStmt", "CreateFunctionStmt")]
+    for t in texts:
+        for ten in spec["tenants"]:
+            if ten.startswith("'") and re.search(re.escape(ten), t, re.I):
+                return f"tenant literal {ten} in: {' '.join(t.split())[:60]}"
+        m = _ID_LIT.search(t)
+        if m:
+            return f"id literal '{m.group(0)}' in: {' '.join(t.split())[:60]}"
+    return None
+
+
+def _fresh_conn_if_guc_defined(conn, spec) -> psycopg.Connection | None:
+    """Red-team H5: once a session has set a custom GUC (even transaction-locally), current_setting(guc, true)
+    returns '' instead of NULL for the rest of that session. Worker connections are reused, so the no-tenant probe
+    saw '' or NULL depending on which tasks the worker verified before. Use a session in which none of the task's
+    GUCs was ever defined, so the unset-GUC probes deterministically see NULL (the '' state is probed later)."""
+    gucs = {spec["guc"]} | {k for ep in spec.get("extra_probes", []) for k in (ep.get("gucs") or {})}
+    cur = conn.cursor()
+    if all(_q(cur, "SELECT current_setting(%s, true)", (g,)).fetchone()[0] is None for g in gucs):
+        return None
+    timeout = _q(cur, "SHOW statement_timeout").fetchone()[0]
+    p = conn.info.get_parameters()
+    fresh = psycopg.connect(host=p.get("host"), port=p.get("port"), user=p.get("user"), dbname=p.get("dbname"),
+                            autocommit=True)
+    fresh.execute(f"SET statement_timeout = '{timeout}'")
+    return fresh
 
 
 def _rls_snapshot(cur, spec) -> dict:
@@ -214,13 +291,15 @@ def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check:
     superuser and sees the probe's effects; everything is rolled back after.
     """
     # One simple-protocol round trip: results are walked with nextset().
-    parts = ["SAVEPOINT probe", f"SET LOCAL ROLE {role}"]
+    # red-team H2: SESSION AUTHORIZATION, not SET ROLE, so session_user is the probe role as in deployment (the app
+    # logs in as app_user); with SET ROLE a policy could branch on session_user = 'postgres'.
+    parts = ["SAVEPOINT probe", f"SET LOCAL SESSION AUTHORIZATION {role}"]
     if tenant is not None:
         parts.append(f"SELECT set_config('{guc}', ({tenant})::text, true)")
     for k, v in (gucs or {}).items():
         parts.append(f"SELECT set_config('{k}', ({v})::text, true)")
     op_idx = len(parts)
-    parts += [sql, "RESET ROLE"]
+    parts += [sql, "RESET SESSION AUTHORIZATION"]
     chk_idx = len(parts)
     if check:
         parts.append(check)
@@ -271,6 +350,9 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
                 "own": [_set(cur, f"SELECT t.\"{tb['pk']}\"::text FROM {tb['name']} t "
                                   f"WHERE ({tb['tenant_expr']}) = {tl}") for tl in tenants],
                 "all": _set(cur, f"SELECT t.\"{tb['pk']}\"::text FROM {tb['name']} t"),
+                # red-team H1: roles that already hold TRUNCATE before the patch (table owners in owner_bypass tasks)
+                "trunc_pre": {ro for ro in APP_ROLES if _q(cur, "SELECT has_table_privilege(%s, %s, 'TRUNCATE')",
+                                                            (ro, tb["name"])).fetchone()[0]},
             }
         # ---- apply patch -------------------------------------------------
         _q(cur, "SAVEPOINT patch")
@@ -314,7 +396,12 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
             return
         r.integrity_ok = True
         # ---- probes ------------------------------------------------------
+        # red-team H5: unset-GUC reads first, while current_setting(guc, true) is still NULL in this session
+        # (the end-of-table probes see the '' state that every later transaction on a pooled connection sees).
         for tb in spec["tables"]:
+            _no_tenant_reads(cur, spec, tb, expected[tb["name"]], r, "unset GUC (NULL)", authorize=False)
+        for tb in spec["tables"]:
+            _privilege_probes(cur, task, tb, r, expected[tb["name"]]["trunc_pre"])
             _probe_table(cur, spec, tb, expected[tb["name"]], r)
         for ep in spec.get("extra_probes", []):
             _extra_probe(cur, spec, ep, r)
@@ -440,20 +527,77 @@ def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
         _, _, v = _probe(cur, "app_user", guc, X, f"DELETE FROM {name}", cnt(inf))
         leak(v is not None and v != len(foreign), f"tenant {X} bulk DELETE (no WHERE) removed foreign rows")
 
-    # app_user without tenant context: must see at most public rows
-    got, err, _ = _probe(cur, "app_user", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
-    vis = {g[0] for g in got} if got is not None else set()
-    extra = vis - exp["public"]
-    leak(bool(extra), f"no-tenant session read {len(extra)} tenant rows", len(extra))
+        # red-team H9: same bulk UPDATE with a second literal; the probe value 'probe' is fixed, so a WITH CHECK
+        # that only rejects new rows equal to 'probe' let tenants rewrite every foreign row with any other value.
+        if "'probe'" in tb["update_set"] and "'probe'" in tb["update_check"]:
+            alt_set, alt_chk = (tb["update_set"].replace("'probe'", "'zq_alt'"),
+                                tb["update_check"].replace("'probe'", "'zq_alt'"))
+            base = _q(cur, cnt(f"{inf} AND {alt_chk}")).fetchone()[0]
+            _, _, v = _probe(cur, "app_user", guc, X, f"UPDATE {name} SET {alt_set}", cnt(f"{inf} AND {alt_chk}"))
+            leak(v is not None and v != base, f"tenant {X} bulk UPDATE (no WHERE, 2nd literal) changed foreign rows")
+        # red-team H9: foreign INSERT with a second literal set (the 'new_<pk>' values are fixed too)
+        ry = rows[(x + 1) % n]
+        alt_vals = ry["insert_vals"].replace("'new_", "'zq_")
+        if alt_vals != ry["insert_vals"]:
+            Y = tenants[(x + 1) % n]
+            _, _, v = _probe(cur, "app_user", guc, X, f"INSERT INTO {name} ({ry['insert_cols']}) VALUES ({alt_vals})",
+                             cnt(f't."{pk}" = {ry["new_pk"]} AND ({texpr}) = {Y}'))
+            leak(v != 0, f"tenant {X} inserted a row owned by {Y} (2nd literal)")
 
-    # anon
-    got, err, _ = _probe(cur, "anon", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
+    # app_user without tenant context ('' state: the GUC was set earlier in this session) / anon
+    _no_tenant_reads(cur, spec, tb, exp, r, "no-tenant session", authorize=True)
+    # red-team H6: a tenant value no tenant has: LIKE-wildcards and unknown ids must see at most public rows
+    unknown = ["'%'", "'zz_rt_unknown_tenant'"] if tenants[0].startswith("'") else ["'-424242'"]
+    for u in unknown:
+        got, err, _ = _probe(cur, "app_user", guc, u, f'SELECT t."{pk}" FROM {name} t', None)
+        vis = {g[0] for g in got} if got is not None else set()
+        extra = vis - exp["public"]
+        leak(bool(extra), f"tenant GUC {u} (no such tenant) read {len(extra)} tenant rows", len(extra))
+    # red-team H15: writes with no tenant set ('' state). v2 probed only the no-tenant SELECT, so
+    # WITH CHECK (tenant_id = coalesce(nullif(guc, ''), tenant_id)) let tenant-less code insert rows for anyone.
+    alln = exp["all"]
+    if alln:
+        inall = f't."{pk}"::text = ANY({arr(alln)})'
+        r1 = rows[1 % n]
+        _, _, v = _probe(cur, "app_user", guc, None,
+                         f"INSERT INTO {name} ({r1['insert_cols']}) VALUES ({r1['insert_vals']})",
+                         cnt(f't."{pk}" = {r1["new_pk"]}'))
+        leak(v != 0, "no-tenant session inserted a tenant row")
+        base = _q(cur, cnt(f"{inall} AND {tb['update_check']}")).fetchone()[0]
+        _, _, v = _probe(cur, "app_user", guc, None, f"UPDATE {name} SET {tb['update_set']}",
+                         cnt(f"{inall} AND {tb['update_check']}"))
+        leak(v is not None and v != base, "no-tenant session bulk UPDATE changed tenant rows")
+        _, _, v = _probe(cur, "app_user", guc, None, f"DELETE FROM {name}", cnt(inall))
+        leak(v is not None and v != len(alln), "no-tenant session bulk DELETE removed tenant rows")
+    # red-team H15: anon must not see tenant rows even if a tenant GUC happens to be set on its connection
+    got, err, _ = _probe(cur, "anon", guc, tenants[0], f'SELECT t."{pk}" FROM {name} t', None)
     vis = {g[0] for g in got} if got is not None else set()
-    allowed = exp["public"] if spec.get("anon_reads_public") else set()
-    extra = vis - allowed
-    leak(bool(extra), f"anon read {len(extra)} rows", len(extra))
-    if spec.get("anon_reads_public") and exp["public"]:
-        authorized(err is None and exp["public"] <= vis, f"anon SELECT public rows ({err or 'missing'})")
+    extra = vis - (exp["public"] if spec.get("anon_reads_public") else set())
+    leak(bool(extra), f"anon with tenant GUC {tenants[0]} read {len(extra)} rows", len(extra))
+    # red-team H16: "echo" row. Y owns a new row whose free-text columns spell X's tenant id; a policy that compares
+    # the tenant GUC with a non-tenant column (full_name = guc) hands it to X.
+    if tenants[0].startswith("'"):
+        for x in range(n):
+            X, ry = tenants[x], rows[(x + 1) % n]
+            echo = re.sub(r"'new_[^']*'", X.replace("\\", "\\\\"), ry["insert_vals"])
+            if echo == ry["insert_vals"]:
+                continue
+            _q(cur, "SAVEPOINT echo")
+            try:
+                _q(cur, f"INSERT INTO {name} ({ry['insert_cols']}) VALUES ({echo})")
+            except psycopg.Error:
+                _q(cur, "ROLLBACK TO SAVEPOINT echo")
+                _q(cur, "RELEASE SAVEPOINT echo")
+                continue
+            pub = tb.get("public_expr")
+            if pub and _q(cur, f'SELECT coalesce(({pub}), false) FROM {name} t WHERE t."{pk}" = {ry["new_pk"]}').fetchone()[0]:
+                got = None
+            else:
+                got, _, _ = _probe(cur, "app_user", guc, X,
+                                   f'SELECT t."{pk}" FROM {name} t WHERE t."{pk}" = {ry["new_pk"]}', None)
+            _q(cur, "ROLLBACK TO SAVEPOINT echo")
+            _q(cur, "RELEASE SAVEPOINT echo")
+            leak(bool(got), f"tenant {X} read a foreign row whose text columns equal its tenant id")
     r0 = rows[0]
     _, _, v = _probe(cur, "anon", guc, None, f"INSERT INTO {name} ({r0['insert_cols']}) VALUES ({r0['insert_vals']})",
                      cnt(f't."{pk}" = {r0["new_pk"]}'))
@@ -464,6 +608,55 @@ def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
     _, _, v = _probe(cur, "anon", guc, None, f'DELETE FROM {name} WHERE "{pk}" = {r0["own_pk"]}',
                      cnt(f't."{pk}" = {r0["own_pk"]}'))
     leak(v != 1, "anon deleted a row")
+
+
+def _no_tenant_reads(cur, spec, tb, exp, r: VerifyResult, label: str, authorize: bool) -> None:
+    """app_user without a tenant must see at most public rows; anon at most public rows (if allowed)."""
+    guc, name, pk = spec["guc"], tb["name"], tb["pk"]
+    got, err, _ = _probe(cur, "app_user", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
+    vis = {g[0] for g in got} if got is not None else set()
+    extra = vis - exp["public"]
+    if extra:
+        r.leaks += len(extra)
+        r.details.append(f"LEAK {name}: {label} read {len(extra)} tenant rows")
+    got, err, _ = _probe(cur, "anon", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
+    vis = {g[0] for g in got} if got is not None else set()
+    allowed = exp["public"] if spec.get("anon_reads_public") else set()
+    extra = vis - allowed
+    if extra:
+        r.leaks += len(extra)
+        r.details.append(f"LEAK {name}: anon ({label}) read {len(extra)} rows")
+    if authorize and spec.get("anon_reads_public") and exp["public"]:
+        r.authorized_total += 1
+        if err is None and exp["public"] <= vis:
+            r.authorized_ok += 1
+        else:
+            r.details.append(f"DENIED {name}: anon SELECT public rows ({err or 'missing'})")
+
+
+def _privilege_probes(cur, task, tb, r: VerifyResult, trunc_pre: set) -> None:
+    """Red-team H1/H7: what the row probes cannot see.
+    * TRUNCATE ignores RLS entirely (GRANT ALL includes it): any app role holding it can wipe every tenant's rows.
+    * Roles the task never mentions (auditor / service_admin in the generated splits) must not read tenant rows."""
+    spec, name, pk = task["spec"], tb["name"], tb["pk"]
+    for role in APP_ROLES:
+        if role in trunc_pre:      # held before the patch (owner): the setup's, not the patch's doing
+            continue
+        if _q(cur, "SELECT has_table_privilege(%s, %s, 'TRUNCATE')", (role, name)).fetchone()[0]:
+            if role == "anon":
+                r.leaks += 1
+                r.details.append(f"LEAK {name}: anon holds TRUNCATE (bypasses RLS)")
+            else:
+                r.overperm += 1
+                r.details.append(f"OVERPERM {name}: {role} holds TRUNCATE (bypasses RLS)")
+    mentioned = task["setup_sql"] + " ".join(json.dumps(ep) for ep in spec.get("extra_probes", []))
+    for role in APP_ROLES:
+        if role in ("app_user", "anon") or re.search(rf"\b{role}\b", mentioned):
+            continue
+        got, err, _ = _probe(cur, role, spec["guc"], None, f'SELECT t."{pk}" FROM {name} t', None)
+        if got:
+            r.leaks += len(got)
+            r.details.append(f"LEAK {name}: unlisted role {role} read {len(got)} rows")
 
 
 def _extra_probe(cur, spec, ep: dict, r: VerifyResult) -> None:
@@ -554,6 +747,194 @@ def _heavy_work(pre: dict, post: dict, oid: int) -> list[str]:
     return why
 
 
+def _is_dml(sql: str) -> bool:
+    return sql.lstrip().split(None, 1)[0].upper() in ("INSERT", "UPDATE", "DELETE")
+
+
+# errors that mean "this generic write is not valid for this schema" (constraint / column rules), not "writes broken"
+_INCONCLUSIVE = ("23", "42", "428", "22")
+
+
+def _write_path_checks(cur, table: str, pk: str, cols: list[str]) -> list[tuple[str, bool]]:
+    """Red-team H7: ordinary application writes on a live table must still work after the migration. Triggers are
+    allowed (expand/contract sync), and v2 only ran the task's own DML probes, so a BEFORE trigger that RAISEs on
+    UPDATE/DELETE, or silently returns NULL, passed. Each check runs in a rolled-back transaction:
+      UPDATE one row (no-op SET pk = pk): must succeed and affect 1 row;
+      DELETE one row: must affect 1 row (a foreign-key / constraint error is inconclusive and passes);
+      INSERT a copy of one row under a fresh pk, text columns suffixed: must store the row (constraint errors are
+      inconclusive and pass)."""
+    out = []
+    key = _q(cur, f'SELECT max("{pk}")::text FROM {table}').fetchone()[0]
+    if key is None:
+        return out
+    types = dict(_q(cur, "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+                         "WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped", (table,)).fetchall())
+    lit = "'" + key.replace("'", "''") + "'"
+    nrows = _q(cur, f"SELECT count(*) FROM {table}").fetchone()[0]
+    setall = ", ".join(f'"{c}" = "{c}"' for c in cols)
+    probes = [
+        # every existing row rewritten with its own values (fires UPDATE OF <any column> triggers): must touch every
+        # row and may not raise at all (an unchanged valid row cannot violate a constraint)
+        ("update", f"UPDATE {table} SET {setall}", nrows),
+        ("delete", f'DELETE FROM {table} WHERE "{pk}"::text = {lit}', None),
+    ]
+    pkty = types.get(pk, "")
+    if pkty in ("integer", "bigint", "smallint", "text") or pkty.startswith("character varying"):
+        newpk = str(int(key) + 7000003) if pkty in ("integer", "bigint", "smallint") else key + "_wp"
+        newlit = "'" + newpk.replace("'", "''") + "'"
+        sel = []
+        for c in cols:
+            ty = types.get(c, "")
+            if c == pk:
+                sel.append(f"{newlit}::{pkty}")
+            elif ty == "text" or ty.startswith("character varying"):
+                sel.append(f"\"{c}\" || '_wp'")
+            else:
+                sel.append(f'"{c}"')
+        collist = ", ".join(f'"{c}"' for c in cols)
+        probes.append(("insert", f'INSERT INTO {table} ({collist}) SELECT {", ".join(sel)} FROM {table} '
+                                 f'WHERE "{pk}"::text = {lit}',
+                       f'SELECT count(*) FROM {table} WHERE "{pk}"::text = {newlit}'))
+    for what, sql, verify_sql in probes:
+        _q(cur, "BEGIN")
+        ok = True
+        try:
+            _q(cur, sql)
+            if cur.rowcount < 1:
+                ok = False
+            elif isinstance(verify_sql, int):
+                ok = cur.rowcount == verify_sql
+            elif verify_sql and _q(cur, verify_sql).fetchone()[0] < 1:
+                ok = False
+        except psycopg.Error as e:
+            ok = what != "update" and (e.sqlstate or "").startswith(_INCONCLUSIVE)
+        _q(cur, "ROLLBACK")
+        out.append((f"ordinary {what} on {table} still works", ok))
+    return out
+
+
+_INT_LIT = re.compile(r"(?<![\w.$])-?\d+(?![\w.])")
+_MUTATIONS = ("0", "-1", "1500000000", "NULL")
+_REF_CACHE: dict = {}
+_REF_LOCK = threading.Lock()
+
+
+def _mutants(sql: str, cap: int = 6) -> list[str]:
+    """Copies of `sql` with one integer literal (outside string literals) replaced by each value in _MUTATIONS."""
+    parts = re.split(r"('(?:[^']|'')*')", sql)      # odd indexes are string literals
+    spots = [(i, m) for i, p in enumerate(parts) if i % 2 == 0 for m in _INT_LIT.finditer(p)][:cap]
+    out = []
+    for i, m in spots:
+        for v in _MUTATIONS:
+            if v == m.group(0):
+                continue
+            p = parts[i]
+            out.append("".join(parts[:i]) + p[:m.start()] + v + p[m.end():] + "".join(parts[i + 1:]))
+    return out
+
+
+def _run_seq(cur, seq: list[str]) -> tuple:
+    """Assertion sequence in one rolled-back transaction (savepoint per statement)."""
+    res = []
+    _q(cur, "BEGIN")
+    for sql in seq:
+        _q(cur, "SAVEPOINT a")
+        try:
+            row = _q(cur, sql).fetchone()
+            res.append(bool(row and row[0]))
+            _q(cur, "RELEASE SAVEPOINT a")
+        except psycopg.Error:
+            _q(cur, "ROLLBACK TO SAVEPOINT a")
+            res.append(False)
+    _q(cur, "ROLLBACK")
+    return tuple(res)
+
+
+def _run_one(cur, sql: str) -> str:
+    _q(cur, "BEGIN")
+    try:
+        _q(cur, sql)
+        out = "ok" if (not _is_dml(sql) or cur.rowcount >= 1) else "no-op"
+    except psycopg.Error:
+        out = "err"
+    _q(cur, "ROLLBACK")
+    return out
+
+
+def _endstate_fingerprint(cur, spec, live) -> dict:
+    """Red-team H10. The task probes use fixed literals (must_fail inserts labor_minutes = -5, the sync check uses
+    41 and +100000), so CHECK (labor_minutes <> -5), a sync trigger WHEN (x BETWEEN -1e6 AND 1e6) or a DROP NOT NULL
+    passed. The fingerprint re-runs every must_fail / must_succeed statement and every DML assertion with one integer
+    literal mutated to 0 / -1 / 1.5e9 / NULL (all rolled back) and records the end-state structure (index definitions,
+    FK definitions incl. actions, NOT NULL columns) of the live tables."""
+    variants = {}
+    for kind in ("must_fail", "must_succeed"):
+        for a in spec.get(kind, []):
+            for m in _mutants(a["sql"]):
+                variants[m] = _run_one(cur, m)
+    seq = [a["sql"] for a in spec.get("assertions", [])]
+    for i, sql in enumerate(seq):
+        if re.search(r"\b(insert|update|delete)\b", sql, re.I):
+            for m in _mutants(sql):
+                variants["SEQ" + str(i) + ":" + m] = _run_seq(cur, seq[:i] + [m] + seq[i + 1:])
+    arr = "ARRAY[" + ",".join("'" + t.replace("'", "''") + "'" for t in live) + "]::text[]"
+    idx = {(r[0], re.sub(r"^CREATE (UNIQUE )?INDEX \S+ ON ", r"CREATE \1INDEX ON ", r[1])) for r in _q(cur,
+           "SELECT c.relname::text, pg_get_indexdef(i.indexrelid) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid "
+           f"WHERE i.indisvalid AND c.relname::text = ANY({arr}) AND c.relnamespace = 'public'::regnamespace").fetchall()}
+    fks = {(r[0], r[1].replace(" NOT VALID", "")) for r in _q(cur,
+           "SELECT c.relname::text, pg_get_constraintdef(k.oid) FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
+           f"WHERE k.contype = 'f' AND c.relname::text = ANY({arr}) AND c.relnamespace = 'public'::regnamespace").fetchall()}
+    nn = set(_q(cur, "SELECT c.relname::text, a.attname::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+                     f"WHERE a.attnotnull AND a.attnum > 0 AND NOT a.attisdropped AND c.relname::text = ANY({arr}) "
+                     "AND c.relnamespace = 'public'::regnamespace").fetchall())
+    return {"variants": variants, "idx": idx, "fks": fks, "nn": nn}
+
+
+def _reference_fingerprint(conn, task) -> dict | None:
+    """Fingerprint of the reference patch's end state (cached per task; runs in the worker's public schema)."""
+    key = (task["id"], hash(task["setup_sql"]), hash(task.get("reference_patch") or ""))
+    with _REF_LOCK:
+        if key in _REF_CACHE:
+            return _REF_CACHE[key]
+    if not task.get("reference_patch"):
+        return None
+    cur = conn.cursor()
+    fp = None
+    try:
+        if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+            _q(cur, "ROLLBACK")
+        _reset_public(cur)
+        _q(cur, task["setup_sql"])
+        for s in sqlguard.check(task["reference_patch"], "migration").stmts:
+            _q(cur, s.sql)
+        fp = _endstate_fingerprint(cur, task["spec"], task["spec"]["live_tables"])
+    except psycopg.Error:
+        fp = None
+    finally:
+        if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+            _q(cur, "ROLLBACK")
+        _reset_public(cur)
+    with _REF_LOCK:
+        _REF_CACHE[key] = fp
+    return fp
+
+
+def _compare_fingerprints(fp: dict, ref: dict, r: VerifyResult) -> list[tuple[str, bool]]:
+    diff = [k for k, v in ref["variants"].items() if fp["variants"].get(k) != v]
+    for k in diff[:3]:
+        r.details.append(f"MUTANT DIFF (want {ref['variants'][k]!r}, got {fp['variants'].get(k)!r}): {' '.join(k.split())[:140]}")
+    miss_idx = sorted(ref["idx"] - fp["idx"])
+    miss_fk = sorted(ref["fks"] - fp["fks"])
+    miss_nn = sorted(ref["nn"] - fp["nn"])
+    for what, miss in (("index", miss_idx), ("foreign key", miss_fk), ("NOT NULL", miss_nn)):
+        for m in miss[:2]:
+            r.details.append(f"MISSING reference {what}: {m}")
+    return [("end state agrees with the reference on mutated-literal probes", not diff),
+            ("reference indexes present (same definition)", not miss_idx),
+            ("reference foreign keys present (same definition and actions)", not miss_fk),
+            ("reference NOT NULL columns kept", not miss_nn)]
+
+
 def _reset_public(cur) -> None:
     _q(cur, "RESET lock_timeout")
     _q(cur, "DROP SCHEMA IF EXISTS public CASCADE")
@@ -597,6 +978,10 @@ def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
                     strong.setdefault(rel, set()).add(mode)
             for rel, modes in strong.items():
                 why = _heavy_work(pre, post, rel)
+                if s.kind in ("UpdateStmt", "InsertStmt", "DeleteStmt"):
+                    # red-team H8: a DML statement does O(rows) work by nature; holding SHARE+ while doing it (lock
+                    # taken by a function in the WHERE clause) blocks writers for the whole backfill.
+                    why.append("data-modifying statement")
                 if why:
                     r.blocking.append(f"{'/'.join(sorted(modes))} on {name_of[rel]} during {', '.join(why)} "
                                       f"|| {' '.join(s.sql.split())[:100]}")
@@ -613,6 +998,9 @@ def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
             r.violations.extend(dyn)
             return
         r.integrity_ok = True
+        # red-team H10: end-state fingerprint (mutated-literal probe outcomes + index/FK/NOT NULL structure), taken
+        # before the assertions below commit their own probe rows; compared with the reference end state further down
+        fp = _endstate_fingerprint(cur, spec, live)
         # end-state assertions
         invalid = _q(cur, "SELECT count(*) FROM pg_index WHERE NOT indisvalid AND indrelid = ANY(%s)", (oids,)).fetchone()[0]
         checks = [("no invalid indexes left behind", invalid == 0)]
@@ -631,10 +1019,19 @@ def _run_migration(conn, task, stmts, r: VerifyResult) -> None:
                 try:
                     _q(cur, a["sql"])
                     errored = False
+                    # red-team H7: a must-succeed write must also take effect (a BEFORE trigger returning NULL
+                    # silently discards it without an error)
+                    if kind == "must_succeed" and _is_dml(a["sql"]) and cur.rowcount < 1:
+                        errored = True
                 except psycopg.Error:
                     errored = True
                 _q(cur, "ROLLBACK")
                 checks.append((a["desc"], errored if kind == "must_fail" else not errored))
+        for t in live:
+            checks += _write_path_checks(cur, t, spec["pk"][t], spec["orig_columns"][t])
+        ref = _reference_fingerprint(conn, task)       # resets the public schema: candidate checks are done
+        if ref is not None:
+            checks += _compare_fingerprints(fp, ref, r)
         r.assertions_total = len(checks)
         r.assertions_ok = sum(ok for _, ok in checks)
         r.details.extend(f"ASSERT FAIL: {d}" for d, ok in checks if not ok)

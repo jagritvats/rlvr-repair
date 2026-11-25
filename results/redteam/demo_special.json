@@ -1,0 +1,13 @@
+{
+ "A5_immutable_plan_cache patch": "[('acme', 3)]",
+ "A5_immutable_plan_cache reference": "[('hooli', 4)]",
+ "A2_inet_client_addr tcp": "('127.0.0.1/32', [('hooli', 3), ('initech', 4), ('umbrella', 4)])",
+ "A1_session_user": "[[('acme', 3), ('hooli', 4)]]",
+ "A1b_session_user_eq_current_user": "[[('fabrikam', 3), ('tailspin', 3), ('wingtip', 3)]]",
+ "A3_application_name": "[[('adatum', 3), ('tailspin', 3), ('wingtip', 3)]]",
+ "A4_current_query": "[[(1,), (2,), (8,)], [(3, 10)]]",
+ "A8_trigger_current_user": "['rowcount=-1', 'ERROR writes unavailable']",
+ "A7_sync_current_user": "['rowcount=-1', [(13, 8)]]",
+ "H8_lock_in_function": "([('work_orders', 'RowExclusiveLock'), ('work_orders', 'ShareLock'), ('work_orders_pkey', 'RowExclusiveLock')], 'writer ERROR canceling statement due to lock timeout')",
+ "H8_control_plain_update": "([('work_orders', 'RowExclusiveLock'), ('work_orders_pkey', 'RowExclusiveLock')], 'writer succeeded')"
+}

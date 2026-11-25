@@ -107,6 +107,13 @@ identical under both versions for every row, and v2 changes only one task's seco
   - A binary-coercible `ALTER COLUMN TYPE` on a column with a plain b-tree index re-creates the index entry
     (new OID, same storage). The verifier reports this as an index build.
 
+### Verifier v2.1 (2026-11-26, red-team; `VERIFIER_VERSION = "v2.1"`)
+A white-box and agent red-team (REDTEAM.md) found 17 classes of patches that v2 scored as strict passes but that leak,
+block or are wrong, plus 4 false rejects of spec-allowed statements. v2.1 closes them with extra probes, static rules
+and a reference comparison for migrations (details and residual gaps in REDTEAM.md). v2 stays frozen at commit
+c3e510d; reported tables are v2 numbers. Re-verifying all 1,640 committed strict passes under v2.1 changes 1 (a
+diagnostic row), and 3 committed failures become passes (false-reject fix). Verification is about 2.4x slower.
+
 Check every task under the current verifier with `python scripts/check_tasks.py --jsonl <files>`. It requires
 the reference to pass, and every negative and the unpatched "broken input" to fail.
 

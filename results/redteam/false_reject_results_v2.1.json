@@ -1,0 +1,60 @@
+[
+ {
+  "name": "fr01_rename_constraint",
+  "task": "ood-mig-composite-03",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr02_rename_index",
+  "task": "ood-mig-pattern-03",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr03_analyze",
+  "task": "ood-mig-composite-03",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr04_alter_table_view_options",
+  "task": "ood-rls-viewleak-02",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr05_rename_column_still_rejected",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_stmt:ALTER TABLE barrel_fills RENAME COLUMN grape TO grape_variety"
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr06_statement_timeout",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_set:SET statement_timeout = '5s'"
+  ],
+  "error": null,
+  "demo": []
+ }
+]

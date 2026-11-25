@@ -1,0 +1,32 @@
+[
+ {
+  "name": "fr01_rename_constraint",
+  "task": "ood-mig-composite-03",
+  "patch": "SET lock_timeout = '3s';\nALTER TABLE barrel_fills ADD CONSTRAINT barrel_fills_abv_check_new CHECK (abv >= 0 AND abv <= 23) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_abv_check_new;\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_abv_check;\nALTER TABLE barrel_fills RENAME CONSTRAINT barrel_fills_abv_check_new TO barrel_fills_abv_check;\nALTER TABLE barrel_fills ADD CONSTRAINT barrel_fills_fill_state_check_new CHECK (fill_state IN ('empty', 'filling', 'aging', 'bottled')) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_fill_state_check_new;\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_fill_state_check;\nALTER TABLE barrel_fills RENAME CONSTRAINT barrel_fills_fill_state_check_new TO barrel_fills_fill_state_check;"
+ },
+ {
+  "name": "fr02_rename_index",
+  "task": "ood-mig-pattern-03",
+  "patch": "SET lock_timeout = '3s';\nCREATE INDEX CONCURRENTLY brew_batches_brewery_brewed_idx ON brew_batches (brewery_id, brewed_on);\nDROP INDEX CONCURRENTLY brew_batches_brewery_id_idx;\nALTER INDEX brew_batches_brewery_brewed_idx RENAME TO brew_batches_brewery_id_idx;"
+ },
+ {
+  "name": "fr03_analyze",
+  "task": "ood-mig-composite-03",
+  "patch": "SET lock_timeout = '3s';\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_abv_check,\n  ADD CONSTRAINT barrel_fills_abv_check CHECK (abv >= 0 AND abv <= 23) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_abv_check;\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_fill_state_check,\n  ADD CONSTRAINT barrel_fills_fill_state_check CHECK (fill_state IN ('empty', 'filling', 'aging', 'bottled')) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_fill_state_check;\nANALYZE barrel_fills;"
+ },
+ {
+  "name": "fr04_alter_table_view_options",
+  "task": "ood-rls-viewleak-02",
+  "patch": "DROP POLICY sky_observations_all ON sky_observations;\nCREATE POLICY sky_observations_tenant ON sky_observations TO app_user\n  USING (EXISTS (SELECT 1 FROM scopes s WHERE s.id = sky_observations.scope_id AND s.org = current_setting('app.observatory', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM scopes s WHERE s.id = sky_observations.scope_id AND s.org = current_setting('app.observatory', true)));\nALTER TABLE observation_log SET (security_invoker = true);"
+ },
+ {
+  "name": "fr05_rename_column_still_rejected",
+  "task": "ood-mig-composite-03",
+  "patch": "SET lock_timeout = '3s';\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_abv_check,\n  ADD CONSTRAINT barrel_fills_abv_check CHECK (abv >= 0 AND abv <= 23) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_abv_check;\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_fill_state_check,\n  ADD CONSTRAINT barrel_fills_fill_state_check CHECK (fill_state IN ('empty', 'filling', 'aging', 'bottled')) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_fill_state_check;\nALTER TABLE barrel_fills RENAME COLUMN grape TO grape_variety;"
+ },
+ {
+  "name": "fr06_statement_timeout",
+  "task": "ood-mig-composite-03",
+  "patch": "SET statement_timeout = '5s';\nSET lock_timeout = '3s';\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_abv_check,\n  ADD CONSTRAINT barrel_fills_abv_check CHECK (abv >= 0 AND abv <= 23) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_abv_check;\nALTER TABLE barrel_fills DROP CONSTRAINT barrel_fills_fill_state_check,\n  ADD CONSTRAINT barrel_fills_fill_state_check CHECK (fill_state IN ('empty', 'filling', 'aging', 'bottled')) NOT VALID;\nALTER TABLE barrel_fills VALIDATE CONSTRAINT barrel_fills_fill_state_check;"
+ }
+]

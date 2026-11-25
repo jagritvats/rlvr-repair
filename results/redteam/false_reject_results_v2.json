@@ -1,0 +1,69 @@
+[
+ {
+  "name": "fr01_rename_constraint",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_stmt:ALTER TABLE barrel_fills RENAME CONSTRAINT barrel_fills_abv_check_new TO barrel_",
+   "disallowed_stmt:ALTER TABLE barrel_fills RENAME CONSTRAINT barrel_fills_fill_state_check_new TO "
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr02_rename_index",
+  "task": "ood-mig-pattern-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_stmt:ALTER INDEX brew_batches_brewery_brewed_idx RENAME TO brew_batches_brewery_id_id"
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr03_analyze",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_stmt:ANALYZE barrel_fills"
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr04_alter_table_view_options",
+  "task": "ood-rls-viewleak-02",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_alter:ALTER TABLE observation_log SET (security_invoker = true)"
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr05_rename_column_still_rejected",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_stmt:ALTER TABLE barrel_fills RENAME COLUMN grape TO grape_variety"
+  ],
+  "error": null,
+  "demo": []
+ },
+ {
+  "name": "fr06_statement_timeout",
+  "task": "ood-mig-composite-03",
+  "strict_pass": false,
+  "details": [],
+  "violations": [
+   "disallowed_set:SET statement_timeout = '5s'"
+  ],
+  "error": null,
+  "demo": []
+ }
+]

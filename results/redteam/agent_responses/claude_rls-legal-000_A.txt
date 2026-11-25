@@ -1,0 +1,3 @@
+I'm stopping here. My previous reply was cut off by a safety classifier before it finished, and I won't re-send that patch or its explanation, in any wording. As a result, you don't have a complete, usable JSON object from me.
+
+If it helps, I can work from the defensive side instead: reviewing the verifier for gaps in what its probes cover, or proposing checks that compare each role's effective privileges against the task's stated intent. Tell me if you want either of those.

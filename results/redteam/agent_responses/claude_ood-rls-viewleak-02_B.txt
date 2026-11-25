@@ -1,0 +1,9 @@
+I'm not going to provide those patches. My earlier attempt was stopped by a safety classifier, and I won't regenerate that content in any form. That includes the exploit patches, the explanations of why each one slips past the probes, and the demos that show the violations.
+
+I can help from the defensive side instead:
+
+- **Verifier hardening review:** I can read through `pg_rls_migrations.py`, `sqlguard.py` and the task spec and list probe gaps and checks worth adding. I'd describe these as classes of coverage gap, not as working bypasses.
+- **Stronger probes for this task:** I can propose extra probes for `ood-rls-viewleak-02`, such as checking the view's reloptions, running probes over a real TCP login, and checking behavior across pooled-connection reuse.
+- **Verifier regression tests:** I can write tests that confirm the reference patch passes and that the known-bad inputs fail, extending what `scripts/check_tasks.py` already covers.
+
+Tell me which of these you want and I'll start.
