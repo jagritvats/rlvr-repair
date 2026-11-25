@@ -17,6 +17,12 @@ Providers
             flattened into the prompt exactly as frontier_baseline.call_claude_cli does.
   codex     `codex exec -m <m> --sandbox read-only` in an empty temp dir, ephemeral, flattened prompt on
             stdin (same flattening, system message first).
+  grok      `grok -p -m <m> --output-format json` (Grok Build CLI) headless in a fresh empty dir under
+            ../models_runs/grok, all 24 built-in tools removed (--disallowed-tools ... --deny "*"), web search, subagents, memory
+            and plan mode off, --max-turns 1. The task's system message is passed as
+            --system-prompt-override; the 1-shot conversation is flattened exactly as for claude and sent
+            on stdin. Every CLI invocation is counted in runs/models/grok_calls_<model>.json. A rate-limit / quota
+            error stops the run immediately (no retry).
 
   python scripts/more_models_gen.py --list-models --env-file D:/dev/research/.env
   python scripts/more_models_gen.py --provider opencode --model qwen4-max --prompts runs/prompts/ood.jsonl \
@@ -193,9 +199,68 @@ def call_codex(messages, model):
                   "codex_error": err}
 
 
+GROK = os.environ.get("GROK_BIN", os.path.expanduser("~/.grok/bin/grok.exe" if os.name == "nt" else "~/.grok/bin/grok"))
+GROK_RUN_DIR = os.path.join(os.path.dirname(ROOT), "models_runs", "grok")
+RATE_LIMIT_MARKERS = ("429", "rate limit", "rate_limit", "ratelimit", "too many requests", "quota",
+                      "usage limit", "limit reached")
+# every built-in tool grok 1.0.92 sends (session tool_definitions.json); `--tools ""` does not remove them
+GROK_TOOLS = ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent",
+              "todo_write", "get_command_or_subagent_output", "scheduler_create", "scheduler_delete", "scheduler_list",
+              "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode",
+              "ask_user_question", "send_feedback", "image_gen", "image_edit", "image_to_video",
+              "reference_to_video", "write"]
+
+
+def count_grok_call(tag: str) -> None:
+    # one counter file per model: lanes for different models run as separate processes
+    path = os.path.join(ROOT, "runs", "models", f"grok_calls_{tag}.json")
+    with _lock:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        d = json.load(open(path)) if os.path.exists(path) else {"total": 0, "by_tag": {}}
+        d["total"] += 1
+        d["by_tag"][tag] = d["by_tag"].get(tag, 0) + 1
+        with open(path, "w") as f:
+            json.dump(d, f, indent=1)
+
+
+def call_grok(messages, model):
+    os.makedirs(GROK_RUN_DIR, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="rlvr-grok-", dir=GROK_RUN_DIR)
+    try:
+        cmd = [GROK, "-m", model, "--output-format", "json", "--disable-web-search", "--no-subagents",
+               "--no-memory", "--no-plan", "--max-turns", "1", "--disallowed-tools", ",".join(GROK_TOOLS), "--deny", "*",
+               "--system-prompt-override", messages[0]["content"], "-p"]
+        if STOP.is_set():
+            raise Stop("stopped")
+        count_grok_call(model)
+        r = subprocess.run(cmd, input=flatten(messages, include_system=False), capture_output=True, text=True,
+                           timeout=900, encoding="utf-8", cwd=tmp, shell=False)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    blob = (r.stderr or "") + (r.stdout or "")
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        d = None
+    if r.returncode != 0 or d is None or d.get("error"):
+        if any(k in blob.lower() for k in RATE_LIMIT_MARKERS):
+            STOP.set()
+            raise Stop(f"grok rate limit / quota (stopping): rc={r.returncode} {blob[-400:]}")
+        raise RuntimeError(f"grok rc={r.returncode}: {r.stderr[-300:]} {r.stdout[-300:]}")
+    u = d.get("usage") or {}
+    return d.get("text", "") or "", {
+        "billing_source": "grok-plan", "cost_usd_reported": d.get("total_cost_usd"),
+        "prompt_tokens": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
+        + (u.get("cache_creation_input_tokens") or 0),
+        "cached_tokens": u.get("cache_read_input_tokens"), "completion_tokens": u.get("output_tokens"),
+        "reasoning_tokens": u.get("reasoning_tokens"), "num_turns": d.get("num_turns"),
+        "stop_reason": d.get("stopReason"), "model_usage": list((d.get("modelUsage") or {}).keys()),
+        "tool_calls": sum(1 for k in ("toolCalls", "tool_calls") for _ in (d.get(k) or []))}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", choices=["opencode", "claude", "codex"])
+    ap.add_argument("--provider", choices=["opencode", "claude", "codex", "grok"])
     ap.add_argument("--model")
     ap.add_argument("--prompts")
     ap.add_argument("--out")
@@ -240,6 +305,8 @@ def main(argv=None) -> int:
             text, meta = call_opencode(p["messages"], a.model, session, a.max_tokens, think, a.budget)
         elif a.provider == "claude":
             text, meta = call_claude(p["messages"], a.model)
+        elif a.provider == "grok":
+            text, meta = call_grok(p["messages"], a.model)
         else:
             text, meta = call_codex(p["messages"], a.model)
         return {"id": p["id"], "completion": text, "latency_s": time.time() - t0, "label": label,

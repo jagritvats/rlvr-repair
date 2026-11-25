@@ -33,6 +33,8 @@ ROWS = [
     ("claude-haiku", "Claude Haiku (claude -p, no tools)", NEW, None),
     ("claude-sonnet", "Claude Sonnet (claude -p, no tools)", NEW, None),
     ("codex-gpt-6-luna", "gpt-6-luna (codex exec, read-only)", NEW, None),
+    ("grok-4.7", "grok-4.7, CLI default effort xhigh (grok -p, no tools)", NEW, None),
+    ("grok-4.7-build-fast", "grok-4.7-build-fast (grok -p, no tools)", NEW, None),
 ]
 OOD_TASKS = {json.loads(l)["id"]: json.loads(l)
              for l in open(os.path.join(ROOT, "data/pg_rls_migrations_ood/ood.jsonl"), encoding="utf-8") if l.strip()}
