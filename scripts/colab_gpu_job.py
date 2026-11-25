@@ -196,6 +196,9 @@ def run_phase(phase: str, run: str) -> None:
         os.environ["DIAG_T0"] = str(t_start)
         step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
         step(out, "diag_d", f"{py} ood_diag.py --rows d --model Qwen/Qwen3-8B --out {out}/eval")
+    elif phase == "passk":     # read-only pass@10 ceiling diagnostic on the 45 OOD tasks (8B FP8, 4B, SFT-full)
+        os.environ["DIAG_T0"] = str(t_start)
+        step(out, "passk", f"{py} passk_eval.py --out {out}/eval")
     elif phase == "think":     # diagnostic row: base Qwen3-4B with native thinking, no training
         step(out, "think_eval", f"{py} think_eval.py --model {model} --out {out}/eval "
                                 f"--max-new-tokens {os.environ.get('THINK_MAX_NEW', '2048')}")

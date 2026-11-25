@@ -63,19 +63,29 @@ Main table, strict all-gate under Verifier v2:
 |---|---|---|
 | base | 20.9 | 20.0 |
 | SFT-full | 81.4 | 40.0 |
-| SFT-full + GRPO | 79.1 | 37.8 |
+| SFT-warmup (100 ex) + GRPO 300 steps (full1) | 79.1 | 37.8 |
 | base, thinking 8k | n/a | 26.7 |
-| SFT-full, 2-turn feedback | 84.9 | 46.7 |
-| SFT-full + turn-2 GRPO, 2-turn | 94.2 | 48.9 |
+| SFT-full, 2-turn feedback (T2) | 84.9 | 46.7 |
+| SFT-full + turn-2 GRPO pilot, 2-turn (T2) | 94.2 | 48.9 |
 | glm-5.3, reasoning ON | 98.8 | 95.6 |
+
+pass@k ceiling on the 45 OOD tasks (k = 10, T = 0.7, no thinking; RESULTS_PASSK.md):
+
+| Row | pass@1 | pass@10 | Multi-policy p@10 |
+|---|---|---|---|
+| Base Qwen3-4B | 17.3 | 33.3 | 2/7 |
+| Base Qwen3-8B (FP8) | 16.0 | 37.8 | 3/7 |
+| SFT-full 4B | 37.1 | 55.6 | 3/7 |
+| Oracle over all 30 samples (3 models) | n/a | 66.7 | n/a |
 
 Lessons:
 1. The early "GO" came from a weak SFT baseline (100 examples). Matched data killed it.
 2. Templated generator references mean SFT memorises (loss 0.009), so RL has no headroom in-distribution.
 3. RL gains in-distribution (ID +9 pp, p ≈ 0.06) did not move OOD (+2.2 pp, p = 1.0). The model sharpens the
    generator distribution and does not learn a repair skill.
-4. Thinking at 4B costs about 10x the tokens for less than SFT.
-5. Pre-registered gates plus exact McNemar on paired tasks stopped three scale-ups that would each have cost
+4. Sampling does not rescue it: base 8B pass@10 is 37.8%, and SFT-full pass@10 is 55.6% with no coverage narrowing (+13 / −3 tasks vs base). The gap is missing knowledge, not search.
+5. Thinking at 4B costs about 10x the tokens for less than SFT.
+6. Pre-registered gates plus exact McNemar on paired tasks stopped three scale-ups that would each have cost
    10+ CU.
 
 ## 7. Cost and reproducibility

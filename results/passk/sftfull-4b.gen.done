@@ -1,0 +1,1 @@
+{"label": "sftfull-4b", "model": "unsloth/Qwen3-4B", "quantization": null, "adapter": "/content/adapters/sft-full", "gen_wall_s": 49.3415253162384, "n_samples": 450}

@@ -107,3 +107,5 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
   - Overrun of 0.22 CU over the 3.5 cap. A lost `colab exec` on launch made the retry loop miss its launch
     marker and start a duplicate VM; it was stopped by hand.
   - `colab sessions` is empty.
+- **pass@10 ceiling (0.85 CU; balance 182.55): Track A closed permanently.** OOD pass@10: base 8B FP8 37.8, base
+  4B 33.3, SFT-full 55.6. The oracle over all 30 samples reaches 66.7. No exploit passed. See RESULTS_PASSK.md.

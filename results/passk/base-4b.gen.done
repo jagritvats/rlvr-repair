@@ -1,0 +1,1 @@
+{"label": "base-4b", "model": "unsloth/Qwen3-4B", "quantization": null, "adapter": null, "gen_wall_s": 65.87657880783081, "n_samples": 450}

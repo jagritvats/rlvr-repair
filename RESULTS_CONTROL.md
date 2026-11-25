@@ -402,6 +402,7 @@ Balance: **183.40 CU**.
 | Does native thinking at 4B close the gap? | No: 26.7% OOD at a median 4.8k tokens |
 | Is the benchmark solvable and discriminative? | Yes: glm-5.3 reasoning ON 95.6% OOD, oracle 45/45, 4B models ≤ 49% |
 | Does the verifier catch RL exploits? | Yes: every exploit class seen in ~6k GRPO rollouts was caught. Zero exploits reached strict pass in any eval |
+| Does sampling (pass@10) or 8B close it? | No: base 8B pass@10 37.8%, SFT-full 4B 55.6% (RESULTS_PASSK.md, 0.85 CU) |
 
 The durable outputs are Verifier v2, the 45-task hand-authored OOD suite, the emergent-exploit taxonomy
 (REWARD_HACKING_LOG.md) and the negative RLVR-vs-SFT controls above. See `WRITEUP_OUTLINE.md`.

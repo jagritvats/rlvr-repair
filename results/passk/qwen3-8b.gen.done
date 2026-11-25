@@ -1,0 +1,1 @@
+{"label": "qwen3-8b", "model": "Qwen/Qwen3-8B-FP8", "quantization": null, "adapter": null, "gen_wall_s": 95.84379291534424, "n_samples": 450}
