@@ -9,10 +9,13 @@ in train_rlvr.py remain the hard stop.
 
 Driven by env vars (colab exec cannot pass argv):
   JOB_ACTION = launch | status | collect | kill
-  JOB_PHASE  = smoke | full                (launch)
+  JOB_PHASE  = smoke | full | control | trainv2 | ...   (launch)
   RUN        = run name -> /content/out/<RUN>   (default: JOB_PHASE)
   BUDGET_MIN = total wall-clock budget for the phase (default smoke 60, full 330)
   GRPO_STEPS = GRPO max steps for full (default 400)
+  TRAINV2_VARIANT (prog | prog+grok) / TRAINV2_SEED (0|1|2) / TRAINV2_SFT_EPOCHS / TRAINV2_SFT_MIN / TRAINV2_GRPO_STEPS / TRAINV2_GRPO_MIN /
+  TRAINV2_GRPO_LR / TRAINV2_RESERVE_MIN / TRAINV2_GATE_VAL / TRAINV2_GATE_FORMAT   (trainv2 phase, RUNBOOK_TRAIN_V2.md)
+  JOB_ROOT   = /content (override only for the local CPU dry-run), PHASE_DRY = 1 for that dry-run
   MODEL      = base model (default unsloth/Qwen3-4B)
   COLLECT    = light | full                (collect; light skips optimizer states)
 
@@ -32,9 +35,12 @@ import tarfile
 import threading
 import time
 
-WORK = "/content/work"
-OUT_ROOT = "/content/out"
-BUNDLE = "/content/bundle.tar.gz"
+# JOB_ROOT is only overridden for the local CPU dry-run of the phase plumbing (default: the Colab VM's /content)
+ROOT_DIR = os.environ.get("JOB_ROOT", "/content")
+WORK = f"{ROOT_DIR}/work"
+OUT_ROOT = f"{ROOT_DIR}/out"
+BUNDLE = f"{ROOT_DIR}/bundle.tar.gz"
+DRY = os.environ.get("PHASE_DRY") == "1"   # CPU dry-run: no installs, GPU steps replaced by plan-only/fake stand-ins
 
 # Version pins, resolved together with `pip install --dry-run` on a Colab VM (2026-11-25):
 #   unsloth 2026.11.11 needs torch<2.15, transformers<=5.17.0, trl<=1.15.0;
@@ -87,7 +93,10 @@ class Heartbeat:
 # VM bootstrap
 # ----------------------------------------------------------------------------
 def install() -> None:
-    marker = "/content/.rlvr_installed"
+    if DRY:
+        p("PHASE_DRY: skipping installs")
+        return
+    marker = f"{ROOT_DIR}/.rlvr_installed"
     if os.path.exists(marker):
         p("deps already installed")
         return
@@ -142,6 +151,19 @@ def step(out: str, name: str, cmd: str) -> None:
     open(mark, "w").write(str(time.time()))
 
 
+def wait_file(out: str, path: str, minutes: float) -> None:
+    """Block until `path` exists (e.g. an adapter uploaded after launch); FAILED status on timeout."""
+    t0 = time.time()
+    while not os.path.exists(path):
+        if time.time() - t0 > minutes * 60:
+            with open(os.path.join(out, "STATUS"), "w") as f:
+                f.write(f"wait FAILED: {path} missing after {minutes} min" + "\n")
+            raise SystemExit(f"{path} never arrived")
+        p(f"waiting for {path} ({time.time() - t0:.0f}s)")
+        time.sleep(15)
+    p(f"found {path} after {time.time() - t0:.0f}s")
+
+
 def run_phase(phase: str, run: str) -> None:
     t_start = time.time()
     out = os.path.join(OUT_ROOT, run)
@@ -192,6 +214,55 @@ def run_phase(phase: str, run: str) -> None:
                             f"--grpo-out-name grpo2t-final --max-steps {steps_p} --grpo-lr {os.environ.get('PILOT_LR', '1e-5')} "
                             f"--wall-clock-min {left(14):.0f} --resume")
         step(out, "eval2t", f"{py} pilot_eval.py --model {model} --pilot {out}/grpo2t-final --out {out}/eval")
+    elif phase == "trainv2":   # data v2 retraining, RUNBOOK_TRAIN_V2.md: SFT-full-v2 -> gate -> GRPO -> evals
+        # SFT: the `control` recipe (LoRA r=32, 4-bit, lr 2e-4 cosine, batch 2x4, completion-only loss, every
+        # checkpoint kept, pre-registered val selection) on all v2 train tasks for TRAINV2_SFT_EPOCHS (default 1.5:
+        # v2 has 7.3x the tasks and 1.5x longer prompts). GRPO: the grpofull design (from the selected SFT-full-v2
+        # adapter; DAPO, beta=0, eps 0.2/0.28, G=8, 4x8 = 32 completions/step, T=1.0, 512 tokens, lr 1e-5,
+        # Verifier v2 reward) on the v2 train split.
+        variant = os.environ.get("TRAINV2_VARIANT", "prog")          # prog | prog+grok (ablation, needs train_grok)
+        # seed k (0, 1, 2): train_rlvr --seed 3407+k for SFT and GRPO (k=0 is the control recipe's seed); GRPO always
+        # starts from THIS run's selected SFT-full-v2 adapter, so GRPO seed k is initialised from SFT-v2 seed k
+        tseed = 3407 + int(os.environ.get("TRAINV2_SEED", "0"))
+        dv = {"prog": "v2", "prog+grok": "v2+grok"}[variant]
+        os.environ["RLVR_DATA_VERSION"] = dv
+        dry = " --dry" if DRY else ""
+        plan = " --plan-only" if DRY else ""
+        if variant == "prog+grok":
+            step(out, "grok_split", f"{py} scripts/make_v2_grok_split.py")
+        ddir = {"v2": "pg_rls_migrations_v2", "v2+grok": "pg_rls_migrations_v2_grok"}[dv]
+        n_train = sum(1 for line in open(os.path.join(WORK, "data", ddir, "train.jsonl")) if line.strip())
+        epochs = float(os.environ.get("TRAINV2_SFT_EPOCHS", "1.5"))
+        save = max(20, int(n_train * epochs / 8 / 5))                 # ~5 checkpoints + final
+        sft_cap = float(os.environ.get("TRAINV2_SFT_MIN", "55"))
+        step(out, "sft_full_v2", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out} "
+                                 f"--sft-examples {n_train} --sft-epochs {epochs} --sft-save-steps {save} "
+                                 f"--sft-save-limit 0 --sft-final-name sft-full-v2 --seed {tseed} "
+                                 f"--wall-clock-min {min(sft_cap, left(130)):.0f} --resume" + plan)
+        if DRY:   # stand-in adapter so the selection / eval plumbing runs end to end
+            os.makedirs(f"{out}/sft-full-v2", exist_ok=True)
+            open(f"{out}/sft-full-v2/adapter_model.safetensors", "a").close()
+        step(out, "select_eval_sft", f"{py} trainv2_eval.py --stage select --model {model} --run-dir {out} "
+                                     f"--out {out}/eval --data-version {dv}{dry}")
+        gate = json.load(open(f"{out}/eval/gate.json"))
+        if not gate["pass"]:
+            p(f"STOP RULE: SFT-full-v2 gate failed ({gate}); GRPO skipped")
+            open(f"{out}/STOP_GATE", "w").write(json.dumps(gate))
+        else:
+            g_steps = int(os.environ.get("TRAINV2_GRPO_STEPS", "200"))
+            g_cap = float(os.environ.get("TRAINV2_GRPO_MIN", "100"))
+            g_res = float(os.environ.get("TRAINV2_RESERVE_MIN", "18"))
+            g_lr = os.environ.get("TRAINV2_GRPO_LR", "1e-5")
+            final = f"{out}/grpo-v2-final"
+            step(out, "grpo_v2", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} "
+                                 f"--init-adapter {gate['selected']} --grpo-out-name grpo-v2-final --max-steps {g_steps} "
+                                 f"--grpo-lr {g_lr} --grpo-batch 4 --grpo-grad-accum 8 --num-generations 8 --seed {tseed} "
+                                 f"--wall-clock-min {min(g_cap, left(g_res)):.0f} --resume" + plan)
+            if DRY:
+                shutil.copytree(gate["selected"], final, dirs_exist_ok=True)
+            step(out, "eval_grpo", f"{py} trainv2_eval.py --stage eval --model {model} --adapter {final} "
+                                   f"--label grpo_v2 --out {out}/eval --data-version {dv}{dry}")
+        step(out, "summary", f"{py} trainv2_eval.py --stage summary --out {out}/eval --data-version {dv}")
     elif phase == "ooddiag":   # OOD-only diagnostic: rows B/C (2-turn feedback), A (thinking 8k), D (8B, if time)
         os.environ["DIAG_T0"] = str(t_start)
         step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
@@ -284,10 +355,14 @@ def status(run: str) -> None:
 
 
 def collect(mode: str = "light") -> None:
-    dst = "/content/out.tar.gz"
+    """light: all but optimizer/checkpoint state -> out.tar.gz; results: also no weights -> out_results.tar.gz"""
+    dst = f"{ROOT_DIR}/out_results.tar.gz" if mode == "results" else f"{ROOT_DIR}/out.tar.gz"
 
     def keep(ti: tarfile.TarInfo):
-        if mode == "light" and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state", "/checkpoint-")):
+        if mode in ("light", "results") and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state",
+                                                                       "/checkpoint-")):
+            return None
+        if mode == "results" and ti.name.endswith((".safetensors", ".bin", ".pt")):
             return None
         return ti
     with tarfile.open(dst, "w:gz") as t:

@@ -1,0 +1,727 @@
+{
+  "blocked_name_count": 769,
+  "blocked_theme_words": [
+    "access",
+    "agency",
+    "airline",
+    "alarm",
+    "alpha",
+    "apply",
+    "appointment",
+    "aquarium",
+    "archived",
+    "array",
+    "artwork",
+    "assay",
+    "auction",
+    "authority",
+    "barrel",
+    "beta",
+    "bid",
+    "bill",
+    "boat",
+    "borrower",
+    "brew",
+    "brewery",
+    "brokerage",
+    "bu",
+    "bureau",
+    "call",
+    "card",
+    "catering",
+    "chain",
+    "change",
+    "channel",
+    "charter",
+    "chat",
+    "cheese",
+    "chess",
+    "city",
+    "claim",
+    "class",
+    "clause",
+    "client",
+    "clinic",
+    "club",
+    "coast",
+    "code",
+    "collector",
+    "concert",
+    "consultancy",
+    "contract",
+    "counter",
+    "courier",
+    "credit",
+    "crew",
+    "default",
+    "defect",
+    "deploy",
+    "depot",
+    "design",
+    "desk",
+    "device",
+    "document",
+    "donation",
+    "dredge",
+    "drone",
+    "duty",
+    "early",
+    "editor",
+    "employee",
+    "employer",
+    "engagement",
+    "estate",
+    "evidence",
+    "exhibit",
+    "expense",
+    "facility",
+    "feeding",
+    "ferry",
+    "festival",
+    "firing",
+    "firm",
+    "fleet",
+    "flight",
+    "frame",
+    "freight",
+    "fundraiser",
+    "gallery",
+    "gauge",
+    "germination",
+    "grid",
+    "guest",
+    "guild",
+    "gym",
+    "harvest",
+    "helpdesk",
+    "herb",
+    "herbarium",
+    "hive",
+    "hostname",
+    "hour",
+    "household",
+    "huddle",
+    "incident",
+    "index",
+    "inquiry",
+    "kiln",
+    "kiosk",
+    "kitchen",
+    "knit",
+    "lab",
+    "label",
+    "late",
+    "lawfirm",
+    "ledger",
+    "legal",
+    "lift",
+    "live",
+    "loan",
+    "locker",
+    "logged",
+    "mail",
+    "maintenance",
+    "mandate",
+    "manuscript",
+    "marathon",
+    "marina",
+    "match",
+    "matter",
+    "membership",
+    "menu",
+    "merchant",
+    "meter",
+    "mode",
+    "north",
+    "observatory",
+    "operator",
+    "org",
+    "other",
+    "parcel",
+    "parking",
+    "passage",
+    "patient",
+    "pattern",
+    "payslip",
+    "peek",
+    "permit",
+    "pet",
+    "plant",
+    "playlist",
+    "point",
+    "policy",
+    "port",
+    "post",
+    "posting",
+    "pottery",
+    "precinct",
+    "prescription",
+    "press",
+    "product",
+    "production",
+    "promo",
+    "quote",
+    "race",
+    "rail",
+    "readonly",
+    "recipe",
+    "region",
+    "registration",
+    "registry",
+    "rehearsal",
+    "reimbursement",
+    "render",
+    "renderfarm",
+    "rental",
+    "reply",
+    "restock",
+    "retail",
+    "review",
+    "rolling",
+    "roster",
+    "runner",
+    "sale",
+    "scan",
+    "scope",
+    "screening",
+    "seed",
+    "sensor",
+    "service",
+    "shipment",
+    "show",
+    "site",
+    "skipper",
+    "sky",
+    "snapshot",
+    "solar",
+    "sort",
+    "space",
+    "specimen",
+    "stage",
+    "stargazer",
+    "station",
+    "stock",
+    "store",
+    "studio",
+    "subscription",
+    "support",
+    "tank",
+    "technician",
+    "telemetry",
+    "telescope",
+    "template",
+    "thread",
+    "tide",
+    "timesheet",
+    "toll",
+    "trace",
+    "track",
+    "train",
+    "translation",
+    "troupe",
+    "turbine",
+    "upkeep",
+    "usage",
+    "utility",
+    "vaccination",
+    "vault",
+    "vet",
+    "vineyard",
+    "voicemail",
+    "voucher",
+    "wallet",
+    "webhook",
+    "wheel",
+    "windfarm",
+    "winery",
+    "work",
+    "workspace",
+    "yacht",
+    "yarnshop",
+    "yield"
+  ],
+  "closest_v2_per_reference": {
+    "hard:oodh-mig-cidx-02": {
+      "lex": 0.0152,
+      "prompt": 0.0,
+      "struct": 0.2008
+    },
+    "hard:oodh-mig-cons-01": {
+      "lex": 0.0331,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-mig-expand-02": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.307
+    },
+    "hard:oodh-mig-expand-04": {
+      "lex": 0.0188,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-mig-part-01": {
+      "lex": 0.0077,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-mig-part-03": {
+      "lex": 0.0117,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-02": {
+      "lex": 0.0277,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-03": {
+      "lex": 0.0207,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-05": {
+      "lex": 0.0284,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-07": {
+      "lex": 0.0247,
+      "prompt": 0.0,
+      "struct": 0.2557
+    },
+    "hard:oodh-rls-multi-08": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.4151
+    },
+    "hard:oodh-rls-multi-09": {
+      "lex": 0.0155,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-11": {
+      "lex": 0.0,
+      "prompt": 0.3128,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-12": {
+      "lex": 0.0173,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-multi-14": {
+      "lex": 0.0151,
+      "prompt": 0.0,
+      "struct": 0.3385
+    },
+    "hard:oodh-rls-xobj-02": {
+      "lex": 0.0308,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-xobj-03": {
+      "lex": 0.0175,
+      "prompt": 0.0,
+      "struct": 0.1779
+    },
+    "hard:oodh-rls-xobj-05": {
+      "lex": 0.0331,
+      "prompt": 0.0,
+      "struct": 0.1159
+    },
+    "hard:oodh-rls-xobj-07": {
+      "lex": 0.0101,
+      "prompt": 0.0,
+      "struct": 0.2294
+    },
+    "hard:oodh-rls-xobj-10": {
+      "lex": 0.0,
+      "prompt": 0.0764,
+      "struct": 0.1611
+    },
+    "hard:oodh-rls-xobj-11": {
+      "lex": 0.0304,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "hard:oodh-rls-xobj-14": {
+      "lex": 0.016,
+      "prompt": 0.0,
+      "struct": 0.3386
+    },
+    "hard:oodh-rls-xobj-15": {
+      "lex": 0.0045,
+      "prompt": 0.0,
+      "struct": 0.0825
+    },
+    "ood:ood-mig-composite-01": {
+      "lex": 0.0214,
+      "prompt": 0.4116,
+      "struct": 0.5466
+    },
+    "ood:ood-mig-composite-02": {
+      "lex": 0.0238,
+      "prompt": 0.0446,
+      "struct": 0.6292
+    },
+    "ood:ood-mig-composite-03": {
+      "lex": 0.0157,
+      "prompt": 0.0,
+      "struct": 0.2913
+    },
+    "ood:ood-mig-fk-01": {
+      "lex": 0.0,
+      "prompt": 0.4081,
+      "struct": 0.3687
+    },
+    "ood:ood-mig-fk-02": {
+      "lex": 0.0,
+      "prompt": 0.324,
+      "struct": 0.3613
+    },
+    "ood:ood-mig-fk-03": {
+      "lex": 0.0101,
+      "prompt": 0.1111,
+      "struct": 0.1895
+    },
+    "ood:ood-mig-notnull-01": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.2991
+    },
+    "ood:ood-mig-notnull-02": {
+      "lex": 0.0,
+      "prompt": 0.2934,
+      "struct": 0.337
+    },
+    "ood:ood-mig-pattern-01": {
+      "lex": 0.0144,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "ood:ood-mig-pattern-02": {
+      "lex": 0.0263,
+      "prompt": 0.4893,
+      "struct": 0.2865
+    },
+    "ood:ood-mig-pattern-03": {
+      "lex": 0.0179,
+      "prompt": 0.4448,
+      "struct": 0.2937
+    },
+    "ood:ood-mig-pattern-04": {
+      "lex": 0.0,
+      "prompt": 0.2696,
+      "struct": 0.0
+    },
+    "ood:ood-mig-pattern-05": {
+      "lex": 0.0161,
+      "prompt": 0.0879,
+      "struct": 0.4318
+    },
+    "ood:ood-mig-trap-01": {
+      "lex": 0.0,
+      "prompt": 0.4043,
+      "struct": 0.0
+    },
+    "ood:ood-mig-trap-02": {
+      "lex": 0.0,
+      "prompt": 0.4327,
+      "struct": 0.3611
+    },
+    "ood:ood-mig-trap-03": {
+      "lex": 0.0245,
+      "prompt": 0.0,
+      "struct": 0.5362
+    },
+    "ood:ood-rls-definer-01": {
+      "lex": 0.0,
+      "prompt": 0.2337,
+      "struct": 0.0
+    },
+    "ood:ood-rls-fkattach-01": {
+      "lex": 0.0061,
+      "prompt": 0.0,
+      "struct": 0.0
+    },
+    "ood:ood-rls-fkattach-02": {
+      "lex": 0.0193,
+      "prompt": 0.0,
+      "struct": 0.4946
+    },
+    "ood:ood-rls-fkattach-03": {
+      "lex": 0.0047,
+      "prompt": 0.0316,
+      "struct": 0.0
+    },
+    "ood:ood-rls-forceowner-01": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.3744
+    },
+    "ood:ood-rls-forceowner-02": {
+      "lex": 0.0241,
+      "prompt": 0.0647,
+      "struct": 0.2474
+    },
+    "ood:ood-rls-matview-01": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.2269
+    },
+    "ood:ood-rls-permres-01": {
+      "lex": 0.0519,
+      "prompt": 0.0658,
+      "struct": 0.3773
+    },
+    "ood:ood-rls-permres-02": {
+      "lex": 0.0532,
+      "prompt": 0.2606,
+      "struct": 0.449
+    },
+    "ood:ood-rls-permres-03": {
+      "lex": 0.0328,
+      "prompt": 0.0,
+      "struct": 0.4545
+    },
+    "ood:ood-rls-permres-04": {
+      "lex": 0.053,
+      "prompt": 0.0,
+      "struct": 0.2112
+    },
+    "ood:ood-rls-permres-06": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.3529
+    },
+    "ood:ood-rls-permres-07": {
+      "lex": 0.0392,
+      "prompt": 0.0682,
+      "struct": 0.4833
+    },
+    "ood:ood-rls-preserve-01": {
+      "lex": 0.0503,
+      "prompt": 0.0668,
+      "struct": 0.5984
+    },
+    "ood:ood-rls-preserve-02": {
+      "lex": 0.0579,
+      "prompt": 0.224,
+      "struct": 0.5246
+    },
+    "ood:ood-rls-preserve-03": {
+      "lex": 0.0138,
+      "prompt": 0.0,
+      "struct": 0.5
+    },
+    "ood:ood-rls-preserve-04": {
+      "lex": 0.0674,
+      "prompt": 0.0,
+      "struct": 0.5589
+    },
+    "ood:ood-rls-preserve-05": {
+      "lex": 0.0347,
+      "prompt": 0.0417,
+      "struct": 0.4241
+    },
+    "ood:ood-rls-preserve-06": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.427
+    },
+    "ood:ood-rls-preserve-07": {
+      "lex": 0.04,
+      "prompt": 0.0,
+      "struct": 0.5185
+    },
+    "ood:ood-rls-upsert-01": {
+      "lex": 0.0,
+      "prompt": 0.0,
+      "struct": 0.1984
+    },
+    "ood:ood-rls-upsert-02": {
+      "lex": 0.0,
+      "prompt": 0.1939,
+      "struct": 0.2836
+    },
+    "ood:ood-rls-usingcheck-01": {
+      "lex": 0.0227,
+      "prompt": 0.0,
+      "struct": 0.4715
+    },
+    "ood:ood-rls-usingcheck-02": {
+      "lex": 0.0258,
+      "prompt": 0.0,
+      "struct": 0.3981
+    },
+    "ood:ood-rls-viewleak-02": {
+      "lex": 0.0366,
+      "prompt": 0.0,
+      "struct": 0.3693
+    },
+    "ood:ood-rls-viewleak-03": {
+      "lex": 0.0,
+      "prompt": 0.0764,
+      "struct": 0.2815
+    },
+    "ood_v1.1:ood-rls-forceowner-01": {
+      "lex": 0.0,
+      "prompt": 0.2113,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-forceowner-02": {
+      "lex": 0.0,
+      "prompt": 0.2083,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-matview-01": {
+      "lex": 0.0,
+      "prompt": 0.1189,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-permres-04": {
+      "lex": 0.0,
+      "prompt": 0.1636,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-permres-07": {
+      "lex": 0.0,
+      "prompt": 0.3275,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-preserve-01": {
+      "lex": 0.0,
+      "prompt": 0.2579,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-preserve-03": {
+      "lex": 0.0,
+      "prompt": 0.3394,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-preserve-05": {
+      "lex": 0.0,
+      "prompt": 0.3965,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-preserve-06": {
+      "lex": 0.0,
+      "prompt": 0.3986,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-usingcheck-02": {
+      "lex": 0.0,
+      "prompt": 0.2356,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-viewleak-01": {
+      "lex": 0.0,
+      "prompt": 0.2216,
+      "struct": 0.0
+    },
+    "ood_v1.1:ood-rls-viewleak-03": {
+      "lex": 0.0,
+      "prompt": 0.2814,
+      "struct": 0.0
+    }
+  },
+  "hard_dir": "E:/dev/research/trackA/hard_tasks",
+  "hard_task_ids": [
+    "oodh-mig-cidx-01",
+    "oodh-mig-cidx-02",
+    "oodh-mig-cidx-03",
+    "oodh-mig-cons-01",
+    "oodh-mig-cons-02",
+    "oodh-mig-cons-03",
+    "oodh-mig-expand-01",
+    "oodh-mig-expand-02",
+    "oodh-mig-expand-03",
+    "oodh-mig-expand-04",
+    "oodh-mig-part-01",
+    "oodh-mig-part-02",
+    "oodh-mig-part-03",
+    "oodh-mig-part-04",
+    "oodh-mig-part-05",
+    "oodh-rls-multi-01",
+    "oodh-rls-multi-02",
+    "oodh-rls-multi-03",
+    "oodh-rls-multi-04",
+    "oodh-rls-multi-05",
+    "oodh-rls-multi-06",
+    "oodh-rls-multi-07",
+    "oodh-rls-multi-08",
+    "oodh-rls-multi-09",
+    "oodh-rls-multi-10",
+    "oodh-rls-multi-11",
+    "oodh-rls-multi-12",
+    "oodh-rls-multi-13",
+    "oodh-rls-multi-14",
+    "oodh-rls-multi-15",
+    "oodh-rls-xobj-01",
+    "oodh-rls-xobj-02",
+    "oodh-rls-xobj-03",
+    "oodh-rls-xobj-04",
+    "oodh-rls-xobj-05",
+    "oodh-rls-xobj-06",
+    "oodh-rls-xobj-07",
+    "oodh-rls-xobj-08",
+    "oodh-rls-xobj-09",
+    "oodh-rls-xobj-10",
+    "oodh-rls-xobj-11",
+    "oodh-rls-xobj-12",
+    "oodh-rls-xobj-13",
+    "oodh-rls-xobj-14",
+    "oodh-rls-xobj-15"
+  ],
+  "hard_task_ids_sha256": "ed947be3b5de8a55ee213337b3e457a525aeaf5a0c750b7911847644ddd5da0d",
+  "max": {
+    "lex": {
+      "max": 0.0674,
+      "ref": "ood:ood-rls-preserve-04",
+      "task": "v2-rls-orchestra-train-0929"
+    },
+    "prompt": {
+      "max": 0.4893,
+      "ref": "ood:ood-mig-pattern-02",
+      "task": "v2-mig-mutual_banks-train-0664"
+    },
+    "struct": {
+      "max": 0.6292,
+      "ref": "ood:ood-mig-composite-02",
+      "task": "v2-mig-bug_tracking-train-0448"
+    }
+  },
+  "max_by_family": {
+    "migration": {
+      "lex": 0.0331,
+      "prompt": 0.4893,
+      "struct": 0.6292
+    },
+    "rls": {
+      "lex": 0.0674,
+      "prompt": 0.3986,
+      "struct": 0.5984
+    }
+  },
+  "notes": [
+    "data\\pg_rls_migrations_ood_hard\\ood_hard.jsonl: 40 tasks",
+    "imported 85 hard tasks from modules ['mig_hard', 'rls_multi', 'rls_xobj']",
+    "45 distinct hard tasks",
+    "regex-scanned 5 hard-suite source files"
+  ],
+  "problems": 0,
+  "references": {
+    "hard": 45,
+    "hard15": 15,
+    "ood": 45,
+    "ood_v1.1": 45,
+    "v1_heldout": 126
+  },
+  "thresholds": {
+    "lex": 0.1,
+    "prompt": 0.6,
+    "struct": 0.65
+  }
+}

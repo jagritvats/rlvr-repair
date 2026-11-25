@@ -21,7 +21,7 @@ def test_select_v11(monkeypatch):
     assert pg.ood_jsonl() == "data/pg_rls_migrations_ood_v1.1/ood.jsonl"
     assert pg.PgRlsMigrations(data_dir="/x").data_dir == "/x"           # explicit dir wins
     assert pg.PgRlsMigrations(data_version="v1").data_dir == pg.DATA_DIR  # explicit version wins over env
-    monkeypatch.setenv("RLVR_DATA_VERSION", "v2")
+    monkeypatch.setenv("RLVR_DATA_VERSION", "v9")
     with pytest.raises(ValueError):
         pg.PgRlsMigrations()
 

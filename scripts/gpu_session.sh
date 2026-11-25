@@ -31,9 +31,12 @@ BUDGET_MIN="${BUDGET_MIN:-$([ "$PHASE" = smoke ] && echo 60 || echo 330)}"
 HARD_MIN="${HARD_MIN:-$((BUDGET_MIN + 30))}"     # local backstop: stop the VM no matter what
 # Windows-style path (D:/dev/...): with MSYS_NO_PATHCONV=1 native python/colab cannot read /d/dev/...
 ROOT="$GPU_SESSION_ROOT"
-LOCAL_OUT="$ROOT/runs/$RUN"
+LOCAL_OUT="${LOCAL_OUT:-$ROOT/runs/$RUN}"   # override to keep large artifacts outside the repo
 JOB="$ROOT/scripts/colab_gpu_job.py"
 mkdir -p "$LOCAL_OUT"
+# forward every TRAINV2_* knob (trainv2 phase, RUNBOOK_TRAIN_V2.md) to the VM job
+TV2_ENV=()
+while IFS='=' read -r k v; do [ -n "$k" ] && TV2_ENV+=(--env "$k=$v"); done < <(env | grep '^TRAINV2_' || true)
 
 job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies with "Connection was lost")
   local action="$1"; shift
@@ -42,7 +45,7 @@ job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies wi
     # local timeout: after a "Connection was lost" the CLI can hang forever (seen 3x)
     if timeout "${EXEC_TIMEOUT:-420}" colab exec -s "$SESSION" -f "$JOB" --timeout 600 --env "JOB_ACTION=$action" --env "JOB_PHASE=$PHASE" \
         --env "RUN=$RUN" --env "BUDGET_MIN=$BUDGET_MIN" --env "GRPO_STEPS=${GRPO_STEPS:-400}" \
-        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}"         --env "ADAPTERS_BYTES=${ADAPTERS_BYTES:-0}" "$@"; then
+        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}"         --env "ADAPTERS_BYTES=${ADAPTERS_BYTES:-0}" ${TV2_ENV[@]+"${TV2_ENV[@]}"} "$@"; then
       return 0
     fi
     echo "[gpu_session] colab exec $action failed (attempt $i); retrying in 15s" >&2
@@ -51,14 +54,40 @@ job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies wi
   return 1
 }
 
+job1() {  # single attempt, short local timeout (cleanup: retries would burn VM time)
+  timeout "${2:-240}" colab exec -s "$SESSION" -f "$JOB" --timeout 300 --env "JOB_ACTION=$1" --env "RUN=$RUN" \
+    --env "COLLECT=${COLLECT_MODE:-light}"
+}
+VM_T0=""
+MAX_VM_MIN="${MAX_VM_MIN:-150}"     # cleanup skips the large (adapter) download when the VM is near this age
+vm_left() { if [ -z "$VM_T0" ]; then echo 999; else echo $(( MAX_VM_MIN - ($(date +%s) - VM_T0) / 60 )); fi; }
+
 cleanup() {
   local rc=$?
-  echo "[gpu_session] cleanup (rc=$rc): collecting + downloading artifacts, then stopping $SESSION"
-  job collect --env COLLECT=light >/dev/null 2>&1 || true
-  colab download -s "$SESSION" /content/out.tar.gz "$LOCAL_OUT/out.tar.gz" || echo "[gpu_session] download failed"
-  colab stop -s "$SESSION" || true
-  colab sessions || true
-  colab usage || true
+  trap - EXIT INT TERM
+  echo "[gpu_session] cleanup (rc=$rc): collecting + downloading artifacts, then stopping $SESSION (vm_left=$(vm_left) min)"
+  # 1) small results-only tarball first (no weights), so results survive a failed large download
+  COLLECT_MODE=results job1 collect >/dev/null 2>&1 || echo "[gpu_session] results collect failed"
+  for t in 1 2; do
+    timeout 240 colab download -s "$SESSION" /content/out_results.tar.gz "$LOCAL_OUT/out_results.tar.gz" && break
+    echo "[gpu_session] results download failed ($t)"
+  done
+  # 2) full light tarball (includes the final LoRA), only while the VM-age budget allows it
+  if [ "$(vm_left)" -ge 10 ]; then
+    COLLECT_MODE=light job1 collect >/dev/null 2>&1 || echo "[gpu_session] light collect failed"
+    for t in 1 2; do
+      if [ "$(vm_left)" -lt 6 ]; then echo "[gpu_session] VM-age budget exhausted; skipping full download"; break; fi
+      if timeout 420 colab download -s "$SESSION" /content/out.tar.gz "$LOCAL_OUT/out.tar.gz.part"; then
+        mv "$LOCAL_OUT/out.tar.gz.part" "$LOCAL_OUT/out.tar.gz"; break
+      fi
+      echo "[gpu_session] full download failed ($t)"
+    done
+  else
+    echo "[gpu_session] VM-age budget low ($(vm_left) min); skipping the full download"
+  fi
+  for t in 1 2 3; do timeout 120 colab stop -s "$SESSION" && break; echo "[gpu_session] stop failed ($t)"; sleep 10; done
+  timeout 60 colab sessions || true
+  timeout 60 colab usage || true
   exit $rc
 }
 
@@ -66,11 +95,12 @@ echo "[gpu_session] usage before:"; colab usage
 trap cleanup EXIT INT TERM          # armed before `colab new` so a half-created VM is still stopped
 if [ "${ATTACH:-0}" != 1 ]; then
   colab new -s "$SESSION" --gpu L4
+  VM_T0=$(date +%s)
 fi
 
 if [ "${ATTACH:-0}" != 1 ]; then
   python "$ROOT/scripts/make_bundle.py" "$LOCAL_OUT/bundle.tar.gz"
-  colab upload -s "$SESSION" "$LOCAL_OUT/bundle.tar.gz" /content/bundle.tar.gz
+  timeout 300 colab upload -s "$SESSION" "$LOCAL_OUT/bundle.tar.gz" /content/bundle.tar.gz
   job launch
   # optional large upload AFTER launch, so it overlaps with install/training (e.g. control phase adapters)
   if [ -n "${EXTRA_UPLOAD:-}" ]; then
@@ -85,15 +115,15 @@ while true; do
   sleep "$POLL_SEC"
   elapsed=$(( ($(date +%s) - t0) / 60 ))
   if [ $(( ($(date +%s) - last_pull) / 60 )) -ge "$PULL_MIN" ]; then
-    if job collect --env COLLECT=light >/dev/null 2>&1 && \
-       colab download -s "$SESSION" /content/out.tar.gz "$LOCAL_OUT/out.partial.tar.gz" >/dev/null 2>&1; then
+    if COLLECT_MODE=results job1 collect 180 >/dev/null 2>&1 && \
+       timeout 240 colab download -s "$SESSION" /content/out_results.tar.gz "$LOCAL_OUT/out.partial.tar.gz" >/dev/null 2>&1; then
       echo "[gpu_session] periodic pull ok -> $LOCAL_OUT/out.partial.tar.gz"
     else
       echo "[gpu_session] periodic pull failed (continuing)"
     fi
     last_pull=$(date +%s)
   fi
-  st="$(job status 2>&1 || true)"
+  st="$(job1 status 180 2>&1 || true)"   # single bounded attempt: a hung exec must not delay the HARD_MIN check
   echo "----- [gpu_session] ${elapsed} min -----"
   echo "$st" | tail -40
   echo "$st" > "$LOCAL_OUT/last_status.txt"
@@ -103,8 +133,9 @@ while true; do
   if echo "$st" | grep -q "alive=False" && ! echo "$st" | grep -q "STATUS: DONE"; then
     echo "[gpu_session] runner not alive and not DONE; stopping"; break
   fi
-  if [ "$elapsed" -ge "$HARD_MIN" ]; then
-    echo "[gpu_session] local hard limit ${HARD_MIN} min reached; killing runner"; job kill || true; break
+  vm_age=$(( ($(date +%s) - ${VM_T0:-$t0}) / 60 ))   # HARD_MIN counts VM age (from `colab new`), not time since launch
+  if [ "$vm_age" -ge "$HARD_MIN" ]; then
+    echo "[gpu_session] local hard limit ${HARD_MIN} min of VM age reached; killing runner"; job1 kill 120 || true; break
   fi
 done
 # cleanup trap downloads + stops
