@@ -226,7 +226,8 @@ def run_phase(phase: str, run: str) -> None:
         step(out, "grpo", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} "
                           f"--init-adapter {ad} --grpo-out-name grpofull-final --max-steps {g_steps} "
                           f"--grpo-lr {g_lr} --grpo-batch 4 --grpo-grad-accum 8 --num-generations 8 "
-                          f"--wall-clock-min {min(g_cap, left(g_res)):.0f} --resume" + (" --plan-only" if DRY else ""))
+                          f"--wall-clock-min {min(g_cap, left(g_res)):.0f} --resume" + (" --plan-only" if DRY else "")
+                          + (f" {grpo_args}" if grpo_args else ""))   # Option C: GRPO_ARGS="--seed k" (else seed 3407)
         if DRY:   # stand-in for the trained adapter so the eval plumbing runs end to end
             shutil.copytree(ad, final, dirs_exist_ok=True)
         dry = " --dry" if DRY else ""
