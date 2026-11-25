@@ -1,0 +1,13 @@
+{
+  "model": "unsloth/Qwen3-4B",
+  "rows": {
+    "sftfull_s1": "/content/out/seedsft/s1/sft-full",
+    "sftfull_s2": "/content/out/seedsft/s2/sft-full"
+  },
+  "splits": [
+    "ood",
+    "id"
+  ],
+  "engine": "ood_diag.Engine(lora_rank=32, max_model_len=4096, gpu_util=0.85, seed=0)",
+  "decoding": "greedy, thinking off, 512 tokens/turn"
+}
