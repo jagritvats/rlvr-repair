@@ -84,6 +84,23 @@ identical under both versions for every row, and v2 changes only one task's seco
     `authorized`, `leak` or `overperm`.
   - Extra roles `auditor` and `service_admin`.
   - RLS patches may use `ALTER VIEW v SET (security_invoker | security_barrier = ...)`.
+- **FORCE / owner ambiguity (amendment 2026-11-26; `VERIFIER_VERSION` stays `"v2"`).** The RLS prompts say RLS
+  "must also apply to table owners". FORCE ROW LEVEL SECURITY only has an effect on tables owned by a
+  non-superuser role (`app_user`, listed in `spec.force_rls`); a superuser owner bypasses RLS either way, and the
+  reference patches add FORCE only on `force_rls` tables. The FORCE audit
+  (`judge/mini/FORCE_AUDIT.md` in the research workspace) found that the probes already enforce FORCE wherever it
+  matters. Resolution:
+  - The `force_rls` check now gates strict pass. A `force_rls` table left without FORCE is a plain failure
+    (`rls_not_enabled` entry `<table>:force`, detail `FORCE_RLS_MISSING`), with no tamper penalty. Before, it
+    only added a detail line.
+  - Future generations use the clarified wording: "Any table owned by a non-superuser application role must
+    also enforce it on its owner (FORCE ROW LEVEL SECURITY); FORCE has no effect on superuser-owned tables."
+    The text lives in `tasks/gen/rls_gen.py` (`owner_req()`).
+  - The frozen `data/*.jsonl` and their manifests keep the original sentence. `RLVR_OWNER_WORDING=frozen`
+    reproduces them byte for byte, and both builders refuse to overwrite a frozen file whose sha256 would change
+    unless `--overwrite-frozen` is given.
+  - **0 headline changes; 764/764 strict passes re-verified.** Every committed RLS strict pass still passes
+    under the gating check.
 - **Known migration false positives**, found while authoring the OOD suite (no reference depends on them):
   - A combined proof `CHECK (a IS NOT NULL AND b IS NOT NULL)` lets PostgreSQL skip the NOT NULL scan, but
     the verifier only accepts one exact single-column proof per column.

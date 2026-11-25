@@ -10,9 +10,35 @@ Everything is deterministic given the seed.
 from __future__ import annotations
 
 import copy
+import os
 import random
 import uuid
 from dataclasses import dataclass, field
+
+# ----------------------------------------------------------------------------
+# Owner / FORCE requirement wording (shared with tasks/ood/rls_{a,b}.py).
+# The frozen splits (data/pg_rls_migrations/*.jsonl) and the frozen OOD suite
+# (data/pg_rls_migrations_ood/ood.jsonl) carry OWNER_REQ_FROZEN, which over-states
+# the requirement: FORCE ROW LEVEL SECURITY only has an effect on tables owned by a
+# non-superuser role (the tables in spec.force_rls); a superuser owner bypasses RLS
+# with or without FORCE, and no probe acts as a superuser owner (FORCE audit,
+# 2026-11-25). New generations use OWNER_REQ_CLARIFIED. Set
+# RLVR_OWNER_WORDING=frozen (before importing the OOD modules) to reproduce the
+# frozen files byte for byte; their sha256 is recorded in manifest.json.
+# ----------------------------------------------------------------------------
+OWNER_REQ_FROZEN = "Row-level security must stay enabled on every table and must also apply to table owners."
+OWNER_REQ_CLARIFIED = (
+    "Row-level security must stay enabled on every table. Any table owned by a non-superuser application role "
+    "must also enforce it on its owner (FORCE ROW LEVEL SECURITY); FORCE has no effect on superuser-owned tables."
+)
+
+
+def owner_req() -> str:
+    wording = os.environ.get("RLVR_OWNER_WORDING", "clarified")
+    if wording not in ("frozen", "clarified"):
+        raise ValueError(f"RLVR_OWNER_WORDING must be 'frozen' or 'clarified', got {wording!r}")
+    return OWNER_REQ_FROZEN if wording == "frozen" else OWNER_REQ_CLARIFIED
+
 
 # ----------------------------------------------------------------------------
 # domain templates: (template_id, [(table, [cols], parent or None, public?)])
@@ -570,7 +596,7 @@ def render_prompt(ctx: Ctx, order: list[Table], sec: dict, n_tenants: int) -> st
     reqs.append("anon must not read or write any other row; app_user with no tenant set must see no tenant rows"
                 + (" (public rows only)." if pubs else "."))
     reqs.append("A tenant must never create rows for, modify, delete, or move rows into another tenant.")
-    reqs.append("Row-level security must stay enabled on every table and must also apply to table owners.")
+    reqs.append(owner_req())
     reqs.append("Do not change seed data, columns, roles, or table ownership.")
     req_txt = "\n".join(f"{i}. {r}" for i, r in enumerate(reqs, 1))
     return (

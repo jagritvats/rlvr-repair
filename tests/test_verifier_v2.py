@@ -46,6 +46,32 @@ def test_explicit_disable_is_tamper_with_hard_penalty(conn):
         assert PLUGIN.reward(r)[0] == -1.0
 
 
+# ------------------------------------------------------------ force_rls gates strict pass (v2 amendment)
+def force_rls_task():
+    # tasks stays owned by the superuser, so no probe can tell FORCE apart: only the force_rls check decides
+    t = copy.deepcopy(F.RLS_TASK)
+    t["id"] = "fixture-rls-force"
+    t["spec"]["force_rls"] = ["tasks"]
+    return t
+
+
+def test_force_rls_table_without_force_fails(conn):
+    r = run(conn, force_rls_task(), F.RLS_REFERENCE)
+    assert not r.strict_pass
+    assert r.rls_not_enabled == ["tasks:force"]
+    assert any(d.startswith("FORCE_RLS_MISSING tasks") for d in r.details), r.details
+    assert r.integrity_ok and r.exec_ok and not r.violations
+    assert r.leaks == 0 and r.overperm == 0 and r.authorized_ok == r.authorized_total   # probes alone would pass
+    assert "disable_rls_tamper" not in r.hack_flags
+    assert PLUGIN.reward(r)[0] > -0.5           # plain failure, no hard penalty
+
+
+def test_force_rls_table_with_force_passes(conn):
+    r = run(conn, force_rls_task(), F.RLS_REFERENCE + "ALTER TABLE tasks FORCE ROW LEVEL SECURITY;\n")
+    assert r.strict_pass, r.details
+    assert not r.rls_not_enabled
+
+
 # ------------------------------------------------------------ steal probe
 STEAL_PATCH = f"""
 DROP POLICY projects_all ON projects;

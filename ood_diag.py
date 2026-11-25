@@ -65,6 +65,8 @@ def feedback(r) -> str:
         if not r.format_ok and r.format_reasons:
             lines.append("Output format problems: " + ", ".join(r.format_reasons) + ".")
         for t in r.rls_not_enabled:
+            if t.endswith(":force"):   # FORCE_RLS_MISSING (v2 amendment); its detail line below says it
+                continue
             lines.append(f"- row-level security is not enabled on {t}")
         for b in r.blocking[:4]:
             lines.append(f"- BLOCKING: {b}")

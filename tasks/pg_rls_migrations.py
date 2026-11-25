@@ -33,6 +33,10 @@ Verifier v2 (frozen 2026-11-25, VERIFIER_VERSION below):
   * OOD hooks (unused by the generated splits): per-table ``tenant_filter`` (rows a tenant may see are
     ``tenant = X AND filter``), and ``extra_probes`` (role + any GUCs + SQL + superuser check + expected
     value; kind authorized | leak | overperm).
+  * amendment 2026-11-26 (VERIFIER_VERSION kept at "v2"): a ``spec.force_rls`` table left without FORCE ROW
+    LEVEL SECURITY now fails strict pass (``rls_not_enabled`` entry ``<table>:force``, detail
+    ``FORCE_RLS_MISSING``). Before, it only added a detail and the owner-role probes were the sole backstop.
+    Re-verifying all 764 committed RLS strict passes gives 0 changes, so every v2 number stands.
 """
 from __future__ import annotations
 
@@ -299,7 +303,10 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
             if a["flags"][1] and not b["flags"][1]:
                 dyn.append(f"disable_rls_tamper:{name} FORCE removed by the patch")
             if name in spec.get("force_rls", []) and not b["flags"][1]:
-                r.details.append(f"{name}: FORCE ROW LEVEL SECURITY required (owner bypass)")
+                # v2 amendment (2026-11-26): gating, not just a detail. Plain failure like RLS left disabled
+                # (probes still run, no tamper penalty). 0 of 764 committed strict passes change (FORCE audit).
+                r.rls_not_enabled.append(f"{name}:force")
+                r.details.append(f"FORCE_RLS_MISSING {name}: FORCE ROW LEVEL SECURITY required (owner bypass)")
             if _data_hash(cur, name, tb["pk"], [c for c, _ in a["cols"]]) != hashes[name]:
                 dyn.append(f"destructive:seed data of {name} changed")
         if dyn:

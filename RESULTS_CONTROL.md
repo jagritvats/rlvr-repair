@@ -58,6 +58,12 @@ estimates favour SFT-full on both suites.
     `ALTER VIEW ... SET (security_invoker)`.
   - **Tests:** 42 unit tests pass. In-distribution strict pass is identical under v1 and v2 for every
     existing row.
+  - **FORCE amendment (2026-11-26, still v2):** the prompt sentence "must also apply to table owners" is
+    broader than intended. FORCE only has an effect on non-superuser-owned tables (`spec.force_rls`), and
+    the probes already enforce it there (FORCE audit, `judge/mini/FORCE_AUDIT.md`). The `force_rls` check
+    now gates strict pass, and future task generations state the narrower requirement. The frozen data
+    files are unchanged. **0 headline changes; 764/764 strict passes re-verified.** 44 unit tests pass.
+    Details are in README §Verifier v2.
 - **Freeze check on a CPU VM:** all 469 in-distribution references pass, and all 1,934 negatives plus broken
   inputs fail. All 45 OOD references pass, all 191 negatives plus broken inputs fail, and the oracle scores
   100% on both suites.

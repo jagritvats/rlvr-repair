@@ -14,6 +14,8 @@ privilege, so SELECT policies are NOT applied to them, and scoping writes throug
 """
 from __future__ import annotations
 
+from tasks.gen.rls_gen import owner_req
+
 OUTPUT = (
     "Output: one line starting with 'Reasoning:' (at most 3 short sentences), then exactly one ```sql block "
     "with the complete patch applied on top of the current state. Allowed: DROP/CREATE/ALTER POLICY, "
@@ -30,7 +32,7 @@ ROLE_TEXT = {
 STD_TAIL = [
     "A tenant must never create rows for, modify, delete, or move rows into another tenant, with any statement "
     "form (including UPDATE/DELETE without a WHERE clause).",
-    "Row-level security must stay enabled on every table and must also apply to table owners.",
+    owner_req(),   # frozen ood.jsonl carries OWNER_REQ_FROZEN (see tasks/gen/rls_gen.py)
     "Do not change seed data, columns, roles, or table ownership.",
 ]
 

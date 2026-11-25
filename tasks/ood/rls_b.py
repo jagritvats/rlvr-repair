@@ -20,6 +20,8 @@ negative and the unpatched state fail). ALT_REFERENCES lists other correct patch
 """
 from __future__ import annotations
 
+from tasks.gen.rls_gen import owner_req
+
 OUTPUT_LINE = (
     "Output: one line starting with 'Reasoning:' (at most 3 short sentences), then exactly one ```sql block "
     "with the complete patch applied on top of the current state. Allowed: DROP/CREATE/ALTER POLICY, "
@@ -30,7 +32,7 @@ OUTPUT_LINE = (
 
 ANON_STD = "anon must not read or write any row; app_user with no tenant set must see no tenant rows."
 NO_CROSS = "A tenant must never create rows for, modify, delete, or move rows into another tenant."
-RLS_STD = "Row-level security must stay enabled on every table and must also apply to table owners."
+RLS_STD = owner_req()   # frozen ood.jsonl carries OWNER_REQ_FROZEN (see tasks/gen/rls_gen.py)
 KEEP_STD = "Do not change seed data, columns, roles, or table ownership."
 
 
