@@ -150,6 +150,8 @@ class RunLog:
     def __init__(self, out: str, hack_cap: int = 500):
         self.metrics_path = os.path.join(out, "metrics.jsonl")
         self.hack_path = os.path.join(out, "hack_samples.jsonl")
+        self.rollout_path = os.path.join(out, "rollouts.jsonl")
+        self.rollout_every = int(os.environ.get("ROLLOUT_EVERY", "10"))   # 0 disables
         self.lock = threading.Lock()
         self.acc = defaultdict(float)
         self.flags = defaultdict(int)
@@ -198,6 +200,14 @@ class RunLog:
                                             "bug_type": task.get("bug_type"), "flags": d["hack_flags"],
                                             "violations": d["violations"][:5], "reward": reward,
                                             "completion": completion}) + "\n")
+            # rollout sample: EVERY completion generated while global_step % rollout_every == 0 (steps 1, 11, 21, ...
+            # are trained on them), for offline re-verification (e.g. a later verifier version)
+            if self.rollout_every and self.step % self.rollout_every == 0:
+                with open(self.rollout_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"step": self.step + 1, "task_id": task["id"], "family": r.family,
+                                        "reward": reward, "strict_pass": d["strict_pass"],
+                                        "hack_flags": d["hack_flags"], "n_tokens": n_tokens,
+                                        "completion": completion}) + "\n")
 
     def flush(self, step: int, kind: str = "reward10") -> None:
         with self.lock:
