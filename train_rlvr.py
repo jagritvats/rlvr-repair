@@ -402,6 +402,8 @@ def main(argv=None) -> int:
     ap.add_argument("--verifier-port", type=int, default=5460)
     ap.add_argument("--prompts-file", default=None, help="JSONL {task_id, messages}: GRPO on these conversations")
     ap.add_argument("--grpo-out-name", default="grpo-final")
+    ap.add_argument("--plan-only", action="store_true",
+                    help="validate args, data and --init-adapter, print the plan, exit (CPU dry-run; no model load)")
     a = ap.parse_args(argv)
 
     if a.smoke:
@@ -416,6 +418,17 @@ def main(argv=None) -> int:
     os.makedirs(a.out, exist_ok=True)
     plugin = get_plugin(a.task)
     a.quant_used = None
+    if a.plan_only:
+        n_train = len(plugin.load_split("train"))
+        n_prompts = sum(1 for _ in open(a.prompts_file, encoding="utf-8")) if a.prompts_file else n_train
+        ad_ok = (not a.init_adapter) or os.path.exists(os.path.join(a.init_adapter, "adapter_model.safetensors"))
+        per_step = a.grpo_batch * a.grpo_grad_accum
+        log(f"PLAN-ONLY stage={a.stage} train_tasks={n_train} prompts={n_prompts} init_adapter={a.init_adapter} "
+            f"ok={ad_ok} lr={a.grpo_lr} G={a.num_generations} completions/step={per_step} "
+            f"prompts/step={per_step // a.num_generations} max_steps={a.max_steps} "
+            f"epochs~{a.max_steps * per_step / a.num_generations / max(1, n_prompts):.2f} "
+            f"wall_clock_min={a.wall_clock_min} out_name={a.grpo_out_name}")
+        return 0 if ad_ok else 2
     cfg_path = os.path.join(a.out, f"run_config_{a.stage}.json")
     log(f"args: {vars(a)}")
     try:

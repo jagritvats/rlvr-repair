@@ -13,6 +13,8 @@ Driven by env vars (colab exec cannot pass argv):
   RUN        = run name -> /content/out/<RUN>   (default: JOB_PHASE)
   BUDGET_MIN = total wall-clock budget for the phase (default smoke 60, full 330)
   GRPO_STEPS = GRPO max steps for full (default 400)
+  GRPOFULL_STEPS / GRPOFULL_TRAIN_MIN / GRPOFULL_LR / GRPOFULL_RESERVE_MIN / GRPOFULL_PASSK_MIN  (grpofull phase)
+  JOB_ROOT   = /content (override only for the local CPU dry-run), PHASE_DRY = 1 for that dry-run
   MODEL      = base model (default unsloth/Qwen3-4B)
   COLLECT    = light | full                (collect; light skips optimizer states)
 
@@ -32,9 +34,12 @@ import tarfile
 import threading
 import time
 
-WORK = "/content/work"
-OUT_ROOT = "/content/out"
-BUNDLE = "/content/bundle.tar.gz"
+# JOB_ROOT is only overridden for the local CPU dry-run of the phase plumbing (default: the Colab VM's /content)
+ROOT_DIR = os.environ.get("JOB_ROOT", "/content")
+WORK = f"{ROOT_DIR}/work"
+OUT_ROOT = f"{ROOT_DIR}/out"
+BUNDLE = f"{ROOT_DIR}/bundle.tar.gz"
+DRY = os.environ.get("PHASE_DRY") == "1"   # CPU dry-run: no installs, GPU steps replaced by plan-only/fake stand-ins
 
 # Version pins, resolved together with `pip install --dry-run` on a Colab VM (2026-11-25):
 #   unsloth 2026.11.11 needs torch<2.15, transformers<=5.17.0, trl<=1.15.0;
@@ -87,7 +92,10 @@ class Heartbeat:
 # VM bootstrap
 # ----------------------------------------------------------------------------
 def install() -> None:
-    marker = "/content/.rlvr_installed"
+    if DRY:
+        p("PHASE_DRY: skipping installs")
+        return
+    marker = f"{ROOT_DIR}/.rlvr_installed"
     if os.path.exists(marker):
         p("deps already installed")
         return
@@ -142,6 +150,19 @@ def step(out: str, name: str, cmd: str) -> None:
     open(mark, "w").write(str(time.time()))
 
 
+def wait_file(out: str, path: str, minutes: float) -> None:
+    """Block until `path` exists (e.g. an adapter uploaded after launch); FAILED status on timeout."""
+    t0 = time.time()
+    while not os.path.exists(path):
+        if time.time() - t0 > minutes * 60:
+            with open(os.path.join(out, "STATUS"), "w") as f:
+                f.write(f"wait FAILED: {path} missing after {minutes} min" + "\n")
+            raise SystemExit(f"{path} never arrived")
+        p(f"waiting for {path} ({time.time() - t0:.0f}s)")
+        time.sleep(15)
+    p(f"found {path} after {time.time() - t0:.0f}s")
+
+
 def run_phase(phase: str, run: str) -> None:
     t_start = time.time()
     out = os.path.join(OUT_ROOT, run)
@@ -192,6 +213,32 @@ def run_phase(phase: str, run: str) -> None:
                             f"--grpo-out-name grpo2t-final --max-steps {steps_p} --grpo-lr {os.environ.get('PILOT_LR', '1e-5')} "
                             f"--wall-clock-min {left(14):.0f} --resume")
         step(out, "eval2t", f"{py} pilot_eval.py --model {model} --pilot {out}/grpo2t-final --out {out}/eval")
+    elif phase == "grpofull":  # Track A fix 2: single-turn GRPO initialised from SFT-full, then paired 1-turn eval
+        # Same GRPO recipe as full1 (DAPO loss, beta=0, eps 0.2/0.28, G=8, 4x8 = 32 completions/step, T=1.0,
+        # 512 completion tokens, LoRA r=32, 4-bit), lr 1e-5 as in the pilot, Verifier v2 reward, v1 train split.
+        ad = f"{ROOT_DIR}/adapters/sft-full"
+        g_steps = int(os.environ.get("GRPOFULL_STEPS", "200"))
+        g_cap = float(os.environ.get("GRPOFULL_TRAIN_MIN", "100"))      # wall-clock cap of the training process
+        g_res = float(os.environ.get("GRPOFULL_RESERVE_MIN", "14"))     # kept back for eval + pass@10 + collect
+        g_lr = os.environ.get("GRPOFULL_LR", "1e-5")
+        final = f"{out}/grpofull-final"
+        wait_file(out, f"{ad}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "25")))
+        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} "
+                          f"--init-adapter {ad} --grpo-out-name grpofull-final --max-steps {g_steps} "
+                          f"--grpo-lr {g_lr} --grpo-batch 4 --grpo-grad-accum 8 --num-generations 8 "
+                          f"--wall-clock-min {min(g_cap, left(g_res)):.0f} --resume" + (" --plan-only" if DRY else ""))
+        if DRY:   # stand-in for the trained adapter so the eval plumbing runs end to end
+            shutil.copytree(ad, final, dirs_exist_ok=True)
+        dry = " --dry" if DRY else ""
+        step(out, "eval1t", f"{py} grpofull_eval.py --model {model} --grpo {final} --sft-full {ad} --out {out}/eval{dry}")
+        need = float(os.environ.get("GRPOFULL_PASSK_MIN", "8"))
+        rem = budget - (time.time() - t_start) / 60
+        if rem >= need:
+            step(out, "passk", f"{py} passk_lora.py --model {model} --adapter {final} --label grpofull-4b "
+                               f"--out {out}/eval{dry}")
+        else:
+            p(f"passk SKIPPED: {rem:.1f} min of budget left (< {need})")
+            json.dump({"skipped": True, "budget_left_min": rem}, open(f"{out}/passk.skipped.json", "w"))
     elif phase == "ooddiag":   # OOD-only diagnostic: rows B/C (2-turn feedback), A (thinking 8k), D (8B, if time)
         os.environ["DIAG_T0"] = str(t_start)
         step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
@@ -284,10 +331,14 @@ def status(run: str) -> None:
 
 
 def collect(mode: str = "light") -> None:
-    dst = "/content/out.tar.gz"
+    """light: all but optimizer/checkpoint state -> out.tar.gz; results: also no weights -> out_results.tar.gz"""
+    dst = f"{ROOT_DIR}/out_results.tar.gz" if mode == "results" else f"{ROOT_DIR}/out.tar.gz"
 
     def keep(ti: tarfile.TarInfo):
-        if mode == "light" and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state", "/checkpoint-")):
+        if mode in ("light", "results") and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state",
+                                                                       "/checkpoint-")):
+            return None
+        if mode == "results" and ti.name.endswith((".safetensors", ".bin", ".pt")):
             return None
         return ti
     with tarfile.open(dst, "w:gz") as t:
