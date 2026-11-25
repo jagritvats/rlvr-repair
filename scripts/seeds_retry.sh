@@ -38,8 +38,9 @@ for i in $(seq 1 "$TRIES"); do
   if grep -aq "Session READY" "$R/wrapper.log"; then echo "$(date +%T) attempt $i got a VM; wrapper finished; never relaunching"; exit 0; fi
   # orphan guard: a refused attempt must not leave a new (possibly unnamed) VM behind. If any host id appeared
   # that was not there before this attempt, stop retrying (it might be ours) and leave it for a human to check.
+  # (only L4 hosts count: we only ever request an L4, and the user's own T4 sessions come and go)
   after="$(timeout 60 colab sessions 2>&1 | grep -oE 'gpu-[a-z0-9-]+' | sort)"
-  new="$(comm -13 <(echo "$before") <(echo "$after") | tr '\n' ' ')"
+  new="$(comm -13 <(echo "$before") <(echo "$after") | grep -- '-l4-' | tr '\n' ' ')"
   if [ -n "${new// /}" ]; then echo "$(date +%T) new session host(s) appeared during a refused attempt: $new; NOT retrying"; exit 1; fi
   echo "$(date +%T) attempt $i: no L4: $(grep -aiE 'error|unavail|toomany|quota' "$R/wrapper.log" | head -3 | tr '\n' ' ' | cut -c1-300)"
   sleep "$WAIT_SEC"
