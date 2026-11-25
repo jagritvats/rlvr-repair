@@ -73,7 +73,7 @@ def cell(v) -> str:
 def latency(summary_path: str) -> str:
     try:
         s = json.load(open(summary_path, encoding="utf-8"))
-        v = s.get("median_latency_s") or s.get("overall", {}).get("median_latency_s")
+        v = s.get("generation_latency_s_median") or s.get("median_latency_s") or s.get("overall", {}).get("median_latency_s")
         return f"{v:.2f}s" if isinstance(v, (int, float)) else "-"
     except Exception:  # noqa: BLE001
         return "-"
@@ -106,6 +106,10 @@ def main() -> int:
             ("Prompted frontier: glm-5.3 1-shot", FRONTIER, FRONTIER.replace(".results.jsonl", ".summary.json")),
             ("Qwen3-4B + SFT-only", os.path.join(ev, "sft-only.results.jsonl"), os.path.join(ev, "sft-only.summary.json")),
             ("Qwen3-4B + SFT + GRPO/DAPO", os.path.join(ev, "sft+grpo.results.jsonl"), os.path.join(ev, "sft+grpo.summary.json"))):
+        if not os.path.exists(path):  # eval_ladder sanitizes labels in filenames ('+' -> '_', '-' kept)
+            alt = os.path.join(os.path.dirname(path), os.path.basename(path).replace("+", "_"))
+            if os.path.exists(alt):
+                path, summ = alt, summ.replace("+", "_")
         rows.append((label, load(path) if os.path.exists(path) else None, latency(summ)))
 
     L = []

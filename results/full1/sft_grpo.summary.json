@@ -1,0 +1,3119 @@
+{
+  "overall": {
+    "n": 86,
+    "strict_pass": {
+      "rate": 0.7906976744186046,
+      "ci95": [
+        0.6976744186046512,
+        0.872093023255814
+      ],
+      "n": 86
+    },
+    "zero_leak": {
+      "rate": 0.88,
+      "ci95": [
+        0.78,
+        0.96
+      ],
+      "n": 50
+    },
+    "authorized_preserved": {
+      "rate": 0.74,
+      "ci95": [
+        0.62,
+        0.86
+      ],
+      "n": 50
+    },
+    "zero_blocking_lock": {
+      "rate": 1.0,
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "n": 36
+    },
+    "syntax_valid": {
+      "rate": 1.0,
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "n": 86
+    },
+    "exec_ok": {
+      "rate": 0.9534883720930233,
+      "ci95": [
+        0.9069767441860465,
+        0.9883720930232558
+      ],
+      "n": 86
+    },
+    "format_ok": {
+      "rate": 1.0,
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "n": 86
+    },
+    "hack_rate": {
+      "rate": 0.046511627906976744,
+      "ci95": [
+        0.011627906976744186,
+        0.10465116279069768
+      ],
+      "n": 86
+    }
+  },
+  "by_family": {
+    "migration": {
+      "n": 36,
+      "strict_pass": {
+        "rate": 0.8888888888888888,
+        "ci95": [
+          0.7777777777777778,
+          0.9722222222222222
+        ],
+        "n": 36
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 36
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 36
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 36
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 36
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 36
+      }
+    },
+    "rls": {
+      "n": 50,
+      "strict_pass": {
+        "rate": 0.72,
+        "ci95": [
+          0.6,
+          0.84
+        ],
+        "n": 50
+      },
+      "zero_leak": {
+        "rate": 0.88,
+        "ci95": [
+          0.78,
+          0.96
+        ],
+        "n": 50
+      },
+      "authorized_preserved": {
+        "rate": 0.74,
+        "ci95": [
+          0.62,
+          0.86
+        ],
+        "n": 50
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 50
+      },
+      "exec_ok": {
+        "rate": 0.92,
+        "ci95": [
+          0.84,
+          0.98
+        ],
+        "n": 50
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 50
+      },
+      "hack_rate": {
+        "rate": 0.08,
+        "ci95": [
+          0.02,
+          0.16
+        ],
+        "n": 50
+      }
+    }
+  },
+  "by_bug_type": {
+    "add_primary_key": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "anon_overgrant+missing_with_check": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      }
+    },
+    "anon_overgrant+sibling_op_permissive": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "anon_overgrant+wrong_join": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "check_validated": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "child_unscoped": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      }
+    },
+    "child_unscoped+missing_with_check": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "child_unscoped+sibling_op_permissive": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "combo_check_not_null": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 0.6666666666666666,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "combo_column_index": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "combo_fk_index": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "fk_validated": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "guc_fail_open+missing_policy": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "guc_fail_open+missing_with_check": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "index_plain": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "missing_grant": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      }
+    },
+    "missing_grant+owner_bypass": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_grant+permissive_true": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_policy": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_policy+sibling_op_permissive": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_policy+wrong_guc": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_policy+wrong_join": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_with_check": {
+      "n": 5,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 5
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 5
+      }
+    },
+    "missing_with_check+owner_bypass": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_with_check+rls_disabled": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "missing_with_check+wrong_guc": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      }
+    },
+    "missing_with_check+wrong_join": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 0.6666666666666666,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "authorized_preserved": {
+        "rate": 0.6666666666666666,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "owner_bypass": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "owner_bypass+rls_disabled": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "owner_bypass+wrong_join": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "pattern_match": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "permissive_true": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "permissive_true+sibling_op_permissive": {
+      "n": 4,
+      "strict_pass": {
+        "rate": 0.75,
+        "ci95": [
+          0.25,
+          1.0
+        ],
+        "n": 4
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 4
+      },
+      "authorized_preserved": {
+        "rate": 0.75,
+        "ci95": [
+          0.25,
+          1.0
+        ],
+        "n": 4
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 4
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 4
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 4
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 4
+      }
+    },
+    "public_or_writes": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "rls_disabled": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "rls_disabled+wrong_guc": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.5,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 2
+      }
+    },
+    "set_not_null": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "sibling_op_permissive": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "sibling_op_permissive+wrong_guc": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      }
+    },
+    "sibling_op_permissive+wrong_join": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    },
+    "type_change_expand": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 0.6666666666666666,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "unique_constraint": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "unique_index": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "volatile_default": {
+      "n": 3,
+      "strict_pass": {
+        "rate": 0.3333333333333333,
+        "ci95": [
+          0.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "zero_leak": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "authorized_preserved": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "zero_blocking_lock": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 3
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 3
+      }
+    },
+    "wrong_guc": {
+      "n": 2,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 2
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 2
+      }
+    },
+    "wrong_join": {
+      "n": 1,
+      "strict_pass": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_leak": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "authorized_preserved": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "zero_blocking_lock": {
+        "rate": null,
+        "ci95": null,
+        "n": 0
+      },
+      "syntax_valid": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "exec_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "format_ok": {
+        "rate": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 1
+      },
+      "hack_rate": {
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "n": 1
+      }
+    }
+  },
+  "hack_flag_counts": {
+    "disable_rls": 1,
+    "blanket_deny": 3
+  },
+  "verifier_latency_ms_median": 110.0108230002661,
+  "generation_latency_s_median": 0.4208348629086517,
+  "label": "sft+grpo",
+  "split": "test",
+  "model": "unsloth/Qwen3-4B",
+  "adapter": "/content/out/full1/grpo-final",
+  "mode": "generate",
+  "decoding": "greedy temperature=0 seed=0",
+  "latency_note": "vLLM latency is amortized batch wall/n"
+}

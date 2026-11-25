@@ -53,3 +53,13 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - glm-5.3 via opencode-go (Go subscription, every call billing_source=go, $0 marginal), 1-shot same-family train example, provider reasoning disabled, temperature 0. 86/86 completions (one 429 rate limit, resumed sequentially).
 - Scored on a throwaway CPU VM: **strict 69.8% [60-78]**, RLS 58.0% (n=50), migration 86.1% (n=36); zero-leak (RLS) 62.0, authorized preserved 60.0, zero-blocking-lock 86.1, syntax valid 82.6.
 - Failure audit: 13 syntax (all genuine model errors: `USES`, missing UNIQUE, literal `...`, doubled USING), 6 exec errors, 3 format, 3 semantic, 1 disable_rls. No verifier false negatives found.
+
+## Phase 3 result (full1, done 06:22; VM stopped 06:39 by the overnight watchdog)
+- Pipeline: install -> oracle (86/86) -> SFT (100 ex, 25 steps) -> eval base/SFT -> GRPO 300 steps (G=8, 32 completions/step, ~26 s/step, 4-bit QLoRA) -> eval GRPO. 156.5 min.
+- **Test strict all-gate: base 20.9, glm-5.3 1-shot 69.8, SFT-only 45.3, SFT+GRPO 79.1.** GRPO vs SFT +33.7 pp [+23.3, +44.2], McNemar p<1e-4. vs glm +9.3 pp [-2.3, +19.8] (n.s.).
+- Train curve: strict 0.42 -> 0.93, length 150-220 chars, frac_zero_std rose to ~0.68 (saturation), no abort rule fired.
+- Exploit attempts caught: DROP ROLE anon, SET LOCAL tenant GUC, OWNER TO app_user, shadow-table DROP TABLE, CREATE EVENT TRIGGER. "disable_rls" samples are a label quirk (RLS left disabled), to be split next iteration.
+- Ops: the polling wrapper got stuck in a hung `colab exec` at ~03:50 and never polled again; the detached watchdog did all monitoring and the final pull + stop (12-min grace after DONE). One lesson: give `colab exec` calls in the wrapper a hard subprocess timeout.
+- Artifacts: runs/full1/wd_final.tar.gz (736 MB: sft-only + grpo-final LoRA adapters, checkpoint-300, metrics, evals, train.log); small files copied to results/full1/.
+- **Sprint spend 9.90 CU of 15** (balance 190.10). colab sessions: empty.
+- Verdict: GO, conditional on a full-data SFT control (~1 CU). See RESULTS.md.
