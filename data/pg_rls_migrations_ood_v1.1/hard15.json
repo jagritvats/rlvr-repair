@@ -1,0 +1,37 @@
+{
+  "rule": "all 7 ood:preserve + 5 non-preserve RLS and 3 migration tasks failed by the most of 5 prior rows (base, sft-only, sft_full, sft_grpo, glm-5.3 no-think); ties by id",
+  "ids": [
+    "ood-rls-preserve-01",
+    "ood-rls-preserve-02",
+    "ood-rls-preserve-03",
+    "ood-rls-preserve-04",
+    "ood-rls-preserve-05",
+    "ood-rls-preserve-06",
+    "ood-rls-preserve-07",
+    "ood-rls-fkattach-01",
+    "ood-rls-permres-04",
+    "ood-rls-permres-05",
+    "ood-rls-upsert-01",
+    "ood-rls-usingcheck-02",
+    "ood-mig-composite-01",
+    "ood-mig-composite-02",
+    "ood-mig-notnull-02"
+  ],
+  "fail_counts": {
+    "ood-rls-preserve-01": 2,
+    "ood-rls-preserve-02": 4,
+    "ood-rls-preserve-03": 4,
+    "ood-rls-preserve-04": 4,
+    "ood-rls-preserve-05": 5,
+    "ood-rls-preserve-06": 1,
+    "ood-rls-preserve-07": 3,
+    "ood-rls-fkattach-01": 5,
+    "ood-rls-permres-04": 5,
+    "ood-rls-permres-05": 5,
+    "ood-rls-upsert-01": 5,
+    "ood-rls-usingcheck-02": 5,
+    "ood-mig-composite-01": 5,
+    "ood-mig-composite-02": 5,
+    "ood-mig-notnull-02": 5
+  }
+}

@@ -4,6 +4,9 @@ Checks: unique ids, no template shared across splits, no table name shared acros
 (across families too). Writes manifest.json with counts and sha256 per file.
 The committed splits are frozen: a rebuild whose content differs from manifest.json is refused unless
 --overwrite-frozen is given. RLVR_OWNER_WORDING=frozen reproduces them byte for byte (tasks/gen/rls_gen.py).
+
+Data v1.1 (clarified owner/FORCE wording, otherwise identical; see DATA_VERSIONS.md):
+  python scripts/build_dataset.py --out data/pg_rls_migrations_v1.1
 """
 import argparse
 import collections
@@ -27,7 +30,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--overwrite-frozen", action="store_true",
                     help="allow replacing committed splits whose sha256 would change (they are frozen)")
+    ap.add_argument("--out", default=OUT, help="output directory (default: the frozen v1 splits)")
     a = ap.parse_args()
+    out = os.path.abspath(a.out)
     tasks = rls_gen.generate(a.seed) + mig_gen.generate(a.seed)
     ids = [t["id"] for t in tasks]
     assert len(ids) == len(set(ids)), "duplicate ids"
@@ -38,13 +43,13 @@ def main() -> None:
     for s1, s2 in (("train", "val"), ("train", "test"), ("val", "test")):
         assert not tpl[s1] & tpl[s2], (s1, s2, tpl[s1] & tpl[s2])
         assert not tabs[s1] & tabs[s2], (s1, s2, tabs[s1] & tabs[s2])
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     bodies = {}
     for split in ("train", "val", "test"):
         rows = sorted((t for t in tasks if t["split"] == split), key=lambda t: t["id"])
         random.Random(f"{a.seed}-{split}").shuffle(rows)
         bodies[split] = (rows, "".join(json.dumps(t, ensure_ascii=False, sort_keys=True) + "\n" for t in rows))
-    man_path = os.path.join(OUT, "manifest.json")
+    man_path = os.path.join(out, "manifest.json")
     if os.path.exists(man_path) and not a.overwrite_frozen:
         frozen = json.load(open(man_path, encoding="utf-8"))["splits"]
         changed = [s for s, (_, body) in bodies.items()
@@ -53,9 +58,11 @@ def main() -> None:
             sys.exit(f"refusing to overwrite frozen splits {changed} (sha256 differs from manifest.json); "
                      "set RLVR_OWNER_WORDING=frozen to reproduce them, or pass --overwrite-frozen")
     manifest = {"seed": a.seed, "splits": {}}
+    if rls_gen.owner_req() != rls_gen.OWNER_REQ_FROZEN:   # v1 manifests stay byte-identical on a frozen rebuild
+        manifest["owner_wording"] = "clarified"
     for split in ("train", "val", "test"):
         rows, body = bodies[split]
-        path = os.path.join(OUT, f"{split}.jsonl")
+        path = os.path.join(out, f"{split}.jsonl")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(body)
         fam = collections.Counter(t["family"] for t in rows)
@@ -65,7 +72,7 @@ def main() -> None:
             "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(),
         }
         print(f"{split}: {len(rows)} {dict(fam)}")
-    with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+    with open(man_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
         f.write("\n")
 

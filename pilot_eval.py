@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ood_diag import Engine, log, run_two_turn  # noqa: E402
+from tasks.pg_rls_migrations import ood_jsonl  # noqa: E402
 from tasks.registry import get_plugin, make_verifier  # noqa: E402
 
 
@@ -22,7 +23,7 @@ def main() -> int:
     ap.add_argument("--model", default="unsloth/Qwen3-4B")
     ap.add_argument("--pilot", required=True)
     ap.add_argument("--sft-full", default="/content/adapters/sft-full")
-    ap.add_argument("--ood", default="data/pg_rls_migrations_ood/ood.jsonl")
+    ap.add_argument("--ood", default=ood_jsonl())   # v1 unless RLVR_DATA_VERSION is set
     ap.add_argument("--out", required=True)
     ap.add_argument("--port", type=int, default=5481)
     a = ap.parse_args()

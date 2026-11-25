@@ -57,7 +57,33 @@ from tasks.base import VerifyResult
 VERIFIER_VERSION = "v2"
 STRONG_LOCKS = {"ShareLock", "ShareRowExclusiveLock", "ExclusiveLock", "AccessExclusiveLock"}
 STMT_TIMEOUT = "3s"
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "pg_rls_migrations")
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Data versions (DATA_VERSIONS.md). v1 is the frozen data behind every reported result and stays the default;
+# v1.1 differs only in the clarified owner/FORCE prompt sentence. Select with RLVR_DATA_VERSION=v1.1 or
+# PgRlsMigrations(data_version="v1.1"); ood_jsonl() gives the matching OOD suite path.
+DATA_VERSIONS = {"v1": ("pg_rls_migrations", "pg_rls_migrations_ood"),
+                 "v1.1": ("pg_rls_migrations_v1.1", "pg_rls_migrations_ood_v1.1")}
+DEFAULT_DATA_VERSION = "v1"
+
+
+def data_version(version: str | None = None) -> str:
+    v = version or os.environ.get("RLVR_DATA_VERSION") or DEFAULT_DATA_VERSION
+    if v not in DATA_VERSIONS:
+        raise ValueError(f"unknown data version {v!r} (RLVR_DATA_VERSION); known: {sorted(DATA_VERSIONS)}")
+    return v
+
+
+def split_dir(version: str | None = None) -> str:
+    """Absolute path of the train/val/test split directory for a data version."""
+    return os.path.join(_ROOT, "data", DATA_VERSIONS[data_version(version)][0])
+
+
+def ood_jsonl(version: str | None = None) -> str:
+    """Repo-relative path of the OOD suite for a data version (v1: data/pg_rls_migrations_ood/ood.jsonl)."""
+    return f"data/{DATA_VERSIONS[data_version(version)][1]}/ood.jsonl"
+
+
+DATA_DIR = split_dir("v1")
 
 
 class ProbeError(Exception):
@@ -661,8 +687,10 @@ SYSTEM_PROMPT = (
 class PgRlsMigrations:
     name = "pg_rls_migrations"
 
-    def __init__(self, data_dir: str = DATA_DIR, verifier: PgVerifier | None = None):
-        self.data_dir = data_dir
+    def __init__(self, data_dir: str | None = None, verifier: PgVerifier | None = None,
+                 data_version: str | None = None):
+        # an explicit data_dir wins; otherwise data_version / RLVR_DATA_VERSION (default v1, the frozen data)
+        self.data_dir = data_dir or split_dir(data_version)
         self.verifier = verifier
 
     def load_split(self, split: str) -> list[dict]:

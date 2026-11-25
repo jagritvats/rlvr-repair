@@ -21,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from tasks.pg_rls_migrations import ood_jsonl  # noqa: E402
 from tasks.registry import get_plugin  # noqa: E402
 
 
@@ -29,7 +30,7 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--quantization", default=None)
     ap.add_argument("--rows", required=True, help="label[=adapter_path],...")
-    ap.add_argument("--ood", default="data/pg_rls_migrations_ood/ood.jsonl")
+    ap.add_argument("--ood", default=ood_jsonl())   # v1 unless RLVR_DATA_VERSION is set
     ap.add_argument("--out", required=True)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--max-model-len", type=int, default=4096)
