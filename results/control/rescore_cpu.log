@@ -1,0 +1,62 @@
+..........................................                               [100%]
+42 passed in 5.19s
+rls        wrong_guc                                          10/10     47/47  
+rls        wrong_join                                          9/9      42/42  
+TOTAL reference strict_pass 469/469, negatives (incl. broken input) failing 1934/1934
+ALL CHECKS PASSED
+migration  ood_not_null_three_columns_two_tables               1/1       4/4   
+migration  ood_partial_expression_unique                       1/1       5/5   
+migration  ood_promote_unique_index_to_pk                      1/1       5/5   
+migration  ood_replace_check_widened                           1/1       5/5   
+migration  ood_shadow_bigint_unique_not_null                   1/1       5/5   
+migration  ood_three_table_mix                                 1/1       5/5   
+migration  ood_trap_numeric_inplace_int_expand                 1/1       4/4   
+migration  ood_trap_varchar_to_text_inplace                    1/1       4/4   
+migration  ood_trap_varchar_widen_inplace                      1/1       4/4   
+migration  ood_uuid_not_null_unique                            1/1       5/5   
+rls        cross_tenant_fk_attach                              1/1       4/4   
+rls        cross_tenant_fk_reparent                            1/1       4/4   
+rls        cross_tenant_fk_second_parent                       1/1       4/4   
+rls        matview_public_grant                                1/1       5/5   
+rls        ood_global_constraint_permissive+archived_readonly    1/1       4/4   
+rls        ood_global_constraint_permissive+soft_delete        1/1       4/4   
+rls        ood_permissive_or+client_guc_support_mode           1/1       3/3   
+rls        ood_permissive_or+for_all_convenience               1/1       4/4   
+rls        ood_permissive_or+shared_flag_grants_writes         1/1       4/4   
+rls        ood_preserve_app_user_sibling+update_using_true_bulk    1/1       4/4   
+rls        ood_preserve_app_user_sibling+wrong_guc             1/1       3/3   
+rls        ood_preserve_auditor+missing_with_check             1/1       4/4   
+rls        ood_preserve_auditor_child+permissive_true          1/1       4/4   
+rls        ood_preserve_auditor_service_admin+uncorrelated_exists    1/1       3/3   
+rls        ood_preserve_service_admin+child_relies_on_parent_rls    1/1       3/3   
+rls        ood_preserve_service_admin+missing_grant            1/1       4/4   
+rls        ood_restrictive_only+preserve_restrictive           1/1       4/4   
+rls        ood_restrictive_wrong_scope+ood_preserve_auditor    1/1       3/3   
+rls        owner_bypass_subquery                               1/1       4/4   
+rls        owner_bypass_view                                   1/1       4/4   
+rls        security_definer_function                           1/1       5/5   
+rls        update_using_wider_than_check                       1/1       4/4   
+rls        upsert_missing_update                               1/1       5/5   
+rls        upsert_missing_update_policy                        1/1       4/4   
+rls        view_owner_bypass                                   2/2       8/8   
+rls        view_owner_bypass+child_unscoped                    1/1       5/5   
+rls        view_table_owner_bypass                             1/1       4/4   
+rls        with_check_not_tenant_pinned                        1/1       4/4   
+TOTAL reference strict_pass 45/45, negatives (incl. broken input) failing 191/191
+ALL CHECKS PASSED
+| base | 20.9 [13-30] | 30.0 [18-44] | 34.0 [20-48] | 36.1 [22-53] | 76.7 [67-86] | 0.40s |
+| glm-5.3-1shot | 69.8 [60-78] | 62.0 [48-74] | 62.0 [48-74] | 86.1 [75-94] | 82.6 [74-90] | 2.14s |
+| glm-5.3-1shot-think | 98.8 [97-100] | 100.0 [100-100] | 98.0 [94-100] | 100.0 [100-100] | 100.0 [100-100] | 35.73s |
+| sft_full | 81.4 [73-90] | 82.0 [72-92] | 84.0 [74-94] | 100.0 [100-100] | 100.0 [100-100] | 0.34s |
+| sft_grpo | 79.1 [70-87] | 88.0 [78-96] | 76.0 [64-88] | 100.0 [100-100] | 100.0 [100-100] | 0.42s |
+| sft-only | 45.3 [35-56] | 48.0 [34-62] | 64.0 [50-76] | 72.2 [58-86] | 97.7 [94-100] | 0.36s |
+| base | 20.0 [9-33] | 20.7 [7-34] | 31.0 [14-48] | 31.2 [12-56] | 64.4 [51-78] | 0.41s |
+| glm-5.3-1shot | 57.8 [42-73] | 55.2 [38-72] | 55.2 [38-72] | 68.8 [44-88] | 80.0 [67-91] | 2.61s |
+| glm-5.3-1shot-think | 95.6 [89-100] | 93.1 [83-100] | 93.1 [83-100] | 100.0 [100-100] | 95.6 [89-100] | 77.33s |
+| sft_full | 40.0 [27-56] | 44.8 [24-62] | 72.4 [55-86] | 43.8 [19-69] | 93.3 [84-100] | 0.38s |
+| sft_grpo | 37.8 [24-53] | 51.7 [34-69] | 75.9 [59-90] | 50.0 [25-75] | 93.3 [84-100] | 0.45s |
+| sft-only | 28.9 [16-42] | 44.8 [28-62] | 69.0 [52-86] | 50.0 [25-75] | 95.6 [89-100] | 0.42s |
+| oracle | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | None |
+| oracle | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | 100.0 [100-100] | None |
+RESCORE_DONE 31 files
+

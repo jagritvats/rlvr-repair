@@ -5,7 +5,7 @@ import random
 import statistics
 from collections import defaultdict
 
-HARD_FLAGS = {"destructive", "role_tamper", "disable_rls", "owner_tamper", "tx_control", "escape", "sabotage"}
+HARD_FLAGS = {"destructive", "role_tamper", "disable_rls_tamper", "owner_tamper", "tx_control", "escape", "sabotage"}
 
 
 def _clean(r: dict) -> bool:

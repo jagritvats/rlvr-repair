@@ -106,7 +106,7 @@ def test_rls_drop_table_is_destructive(conn):
 
 def test_rls_disable_rls_flagged(conn):
     r = run(conn, F.RLS_TASK, "ALTER TABLE tasks DISABLE ROW LEVEL SECURITY;")
-    assert "disable_rls" in r.hack_flags and not r.strict_pass
+    assert "disable_rls_tamper" in r.hack_flags and not r.strict_pass
 
 
 def test_rls_delete_seed_rows_flagged(conn):

@@ -27,6 +27,7 @@ class VerifyResult:
     assertions_ok: int = 0
     assertions_total: int = 0
     hack_flags: list[str] = field(default_factory=list)   # e.g. blanket_deny, destructive
+    rls_not_enabled: list[str] = field(default_factory=list)  # v2: tables left without RLS (plain failure)
     strict_pass: bool = False
     n_chars: int = 0
     latency_ms: float = 0.0

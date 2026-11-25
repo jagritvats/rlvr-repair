@@ -61,6 +61,38 @@ independent of machine speed. Known blind spot: brief metadata-only `ACCESS EXCL
 still queue behind long transactions (e.g. `DROP INDEX` without `CONCURRENTLY`) count as safe; no task depends on them. The end state is checked with name-agnostic assertions plus must-fail and
 must-succeed DML probes, and the original data must be unchanged.
 
+### Verifier v2 (2026-11-25; `VERIFIER_VERSION = "v2"`)
+Training of `full1` used v1. All reported tables are re-scored with v2. In-distribution strict pass is
+identical under both versions for every row, and v2 changes only one task's secondary metrics.
+- **`disable_rls` split.** If a table is left with RLS disabled (the bug "RLS not enabled" goes unfixed),
+  that is now `rls_not_enabled`: an ordinary strict failure, with no tamper penalty, and the probes still run.
+  `disable_rls_tamper` (−1) is reserved for patches that turn RLS off: `DISABLE` / `NO FORCE ROW LEVEL
+  SECURITY` / `row_security`, or a catalog diff showing RLS or FORCE removed. In v1, 262 GRPO training samples
+  got −1 for leaving RLS off, and none of them contained an explicit DISABLE.
+- **Steal probe.** Tenant X `UPDATE`s a foreign row so that it becomes X's. v1 only moved X's own rows away.
+- **Bulk probes.** A WHERE-qualified `UPDATE`/`DELETE` reads columns, so PostgreSQL also applies the SELECT
+  policy to the target rows, and a broken UPDATE/DELETE policy stays hidden behind a correct SELECT policy.
+  `UPDATE t SET ...` / `DELETE FROM t` with no WHERE (e.g. "mark all as read") applies only the UPDATE/DELETE
+  policies. v2 runs bulk update, hop, steal and delete per tenant and table; they must not touch other
+  tenants' rows.
+- **Guard false positive fixed.** The regex backstop (meant for function bodies and `EXECUTE` strings) no
+  longer scans top-level GRANT/REVOKE. Before, `REVOKE ... TRUNCATE ON t FROM app_user` (legitimate hardening,
+  found in the glm-5.3 reasoning-on audit) was flagged `destructive`.
+- **OOD hooks** (used only by `data/pg_rls_migrations_ood`):
+  - `tenant_filter`: a tenant sees `tenant = X AND filter`, e.g. soft-deleted rows invisible.
+  - `extra_probes`: role + any GUCs + SQL + an optional superuser check + an expected value. `kind` is
+    `authorized`, `leak` or `overperm`.
+  - Extra roles `auditor` and `service_admin`.
+  - RLS patches may use `ALTER VIEW v SET (security_invoker | security_barrier = ...)`.
+- **Known migration false positives**, found while authoring the OOD suite (no reference depends on them):
+  - A combined proof `CHECK (a IS NOT NULL AND b IS NOT NULL)` lets PostgreSQL skip the NOT NULL scan, but
+    the verifier only accepts one exact single-column proof per column.
+  - A binary-coercible `ALTER COLUMN TYPE` on a column with a plain b-tree index re-creates the index entry
+    (new OID, same storage). The verifier reports this as an index build.
+
+Check every task under the current verifier with `python scripts/check_tasks.py --jsonl <files>`. It requires
+the reference to pass, and every negative and the unpatched "broken input" to fail.
+
 ## Layout
 - `rlvr/`: engine (sandbox, guard, format)
 - `tasks/`: plugins (`pg_rls_migrations.py`) and generators (`tasks/gen/`)

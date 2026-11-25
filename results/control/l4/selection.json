@@ -1,0 +1,26 @@
+{
+  "rule": "max val strict pass; ties -> later checkpoint",
+  "best": "/content/out/control/sft-full",
+  "scores": [
+    {
+      "adapter": "/content/out/control/sft/checkpoint-43",
+      "val_strict": 0.675
+    },
+    {
+      "adapter": "/content/out/control/sft/checkpoint-86",
+      "val_strict": 0.725
+    },
+    {
+      "adapter": "/content/out/control/sft/checkpoint-129",
+      "val_strict": 0.85
+    },
+    {
+      "adapter": "/content/out/control/sft/checkpoint-151",
+      "val_strict": 0.85
+    },
+    {
+      "adapter": "/content/out/control/sft-full",
+      "val_strict": 0.85
+    }
+  ]
+}

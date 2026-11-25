@@ -184,6 +184,13 @@ def run_phase(phase: str, run: str) -> None:
                           f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume {grpo_args}")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")
+    elif phase == "control":   # de-risking gate: matched full-data SFT + one-engine evals (no GRPO)
+        ab = os.environ.get("ADAPTERS_BYTES", "0")
+        step(out, "sft_full", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out} "
+                              f"--sft-examples 343 --sft-epochs 3.5 --sft-save-steps 43 --sft-save-limit 0 "
+                              f"--sft-final-name sft-full --wall-clock-min {left(30):.0f} --resume")
+        step(out, "control_eval", f"{py} control_eval.py --model {model} --run-dir {out} --adapters /content/adapters "
+                                  f"--adapters-bytes {ab} --ood /content/ood.jsonl --ood-wait-min 45 --out {out}/eval")
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")

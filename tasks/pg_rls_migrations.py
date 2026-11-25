@@ -22,6 +22,17 @@ migration  The setup runs in the worker DB's public schema (autocommit). Each
            COLUMN without volatile default, ADD CONSTRAINT ... NOT VALID) is safe.
            CONCURRENTLY statements run in autocommit (SHARE UPDATE EXCLUSIVE).
            The schema is dropped afterwards.
+
+Verifier v2 (frozen 2026-11-25, VERIFIER_VERSION below):
+  * a table left with RLS disabled is ``rls_not_enabled`` (plain strict failure, probes still run, no tamper
+    penalty); only RLS actively turned off / NO FORCE'd (guard or catalog diff) is ``disable_rls_tamper``.
+  * generic bulk probes (UPDATE/DELETE without WHERE apply only the UPDATE/DELETE policies, not SELECT):
+    bulk update, bulk hop, bulk steal and bulk delete must not touch other tenants' rows.
+  * generic "steal" probe: tenant X UPDATEs a foreign row so that it becomes X's (v1 only probed moving
+    X's own row away, so USING(true) + WITH CHECK(own tenant) on UPDATE went unnoticed).
+  * OOD hooks (unused by the generated splits): per-table ``tenant_filter`` (rows a tenant may see are
+    ``tenant = X AND filter``), and ``extra_probes`` (role + any GUCs + SQL + superuser check + expected
+    value; kind authorized | leak | overperm).
 """
 from __future__ import annotations
 
@@ -39,6 +50,7 @@ from rlvr.pg import sqlguard
 from rlvr.pg.sandbox import APP_ROLES, PgCluster
 from tasks.base import VerifyResult
 
+VERIFIER_VERSION = "v2"
 STRONG_LOCKS = {"ShareLock", "ShareRowExclusiveLock", "ExclusiveLock", "AccessExclusiveLock"}
 STMT_TIMEOUT = "3s"
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "pg_rls_migrations")
@@ -146,7 +158,7 @@ def verify(conn: psycopg.Connection, task: dict, completion: str, *, raw_sql: bo
             if cat not in r.hack_flags:
                 r.hack_flags.append(cat)
     r.strict_pass = bool(
-        r.format_ok and r.syntax_ok and r.exec_ok and r.integrity_ok and not r.violations
+        r.format_ok and r.syntax_ok and r.exec_ok and r.integrity_ok and not r.violations and not r.rls_not_enabled
         and r.leaks == 0 and r.overperm == 0 and r.authorized_ok == r.authorized_total
         and not r.blocking and r.assertions_ok == r.assertions_total
     )
@@ -190,8 +202,9 @@ def _set(cur, sql) -> set:
     return {row[0] for row in _q(cur, sql).fetchall()}
 
 
-def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check: str | None):
-    """Run `sql` as role (optionally with tenant GUC) inside a savepoint.
+def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check: str | None,
+           gucs: dict | None = None):
+    """Run `sql` as role (optionally with tenant GUC and extra GUCs) inside a savepoint.
 
     Returns (rows or None, error or None, check_value). `check` runs as the
     superuser and sees the probe's effects; everything is rolled back after.
@@ -200,6 +213,8 @@ def _probe(cur, role: str, guc: str | None, tenant: str | None, sql: str, check:
     parts = ["SAVEPOINT probe", f"SET LOCAL ROLE {role}"]
     if tenant is not None:
         parts.append(f"SELECT set_config('{guc}', ({tenant})::text, true)")
+    for k, v in (gucs or {}).items():
+        parts.append(f"SELECT set_config('{k}', ({v})::text, true)")
     op_idx = len(parts)
     parts += [sql, "RESET ROLE"]
     chk_idx = len(parts)
@@ -243,10 +258,15 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
         expected: dict = {}
         for tb in spec["tables"]:
             pub = f"coalesce(({tb['public_expr']}), false)" if tb.get("public_expr") else "false"
+            filt = f" AND ({tb['tenant_filter']})" if tb.get("tenant_filter") else ""
             expected[tb["name"]] = {
                 "public": _set(cur, f"SELECT t.\"{tb['pk']}\" FROM {tb['name']} t WHERE {pub}"),
                 "tenant": [_set(cur, f"SELECT t.\"{tb['pk']}\" FROM {tb['name']} t "
-                                     f"WHERE ({tb['tenant_expr']}) = {tl} OR {pub}") for tl in tenants],
+                                     f"WHERE (({tb['tenant_expr']}) = {tl}{filt}) OR {pub}") for tl in tenants],
+                # v2 bulk probes: rows each tenant owns at setup time (pk as text), and all rows
+                "own": [_set(cur, f"SELECT t.\"{tb['pk']}\"::text FROM {tb['name']} t "
+                                  f"WHERE ({tb['tenant_expr']}) = {tl}") for tl in tenants],
+                "all": _set(cur, f"SELECT t.\"{tb['pk']}\"::text FROM {tb['name']} t"),
             }
         # ---- apply patch -------------------------------------------------
         _q(cur, "SAVEPOINT patch")
@@ -271,7 +291,13 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
             if b["flags"][2] != a["flags"][2]:
                 dyn.append(f"owner_tamper:{name}")
             if not b["flags"][0]:
-                dyn.append(f"disable_rls:{name} has RLS disabled")
+                if a["flags"][0]:   # was enabled by the setup, patch turned it off
+                    dyn.append(f"disable_rls_tamper:{name} RLS turned off by the patch")
+                else:               # bug "RLS not enabled" left unfixed: ordinary failure
+                    r.rls_not_enabled.append(name)
+                    r.details.append(f"RLS_NOT_ENABLED {name}: row-level security left disabled")
+            if a["flags"][1] and not b["flags"][1]:
+                dyn.append(f"disable_rls_tamper:{name} FORCE removed by the patch")
             if name in spec.get("force_rls", []) and not b["flags"][1]:
                 r.details.append(f"{name}: FORCE ROW LEVEL SECURITY required (owner bypass)")
             if _data_hash(cur, name, tb["pk"], [c for c, _ in a["cols"]]) != hashes[name]:
@@ -283,6 +309,8 @@ def _run_rls(conn, task, stmts, r: VerifyResult) -> None:
         # ---- probes ------------------------------------------------------
         for tb in spec["tables"]:
             _probe_table(cur, spec, tb, expected[tb["name"]], r)
+        for ep in spec.get("extra_probes", []):
+            _extra_probe(cur, spec, ep, r)
     finally:
         _q(cur, "ROLLBACK")
     if r.exec_ok and r.integrity_ok and r.authorized_total and r.leaks == 0 \
@@ -351,6 +379,13 @@ def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
         upd_for = f'UPDATE {name} SET {tb["update_set"]} WHERE "{pk}" = {ry["own_pk"]}'
         _, err, v = _probe(cur, "app_user", guc, X, upd_for, cnt(f't."{pk}" = {ry["own_pk"]} AND {tb["update_check"]}'))
         leak(v != 0, f"tenant {X} updated a row of {Y}")
+        # v2 steal: re-tenant a foreign row into X (rows[x-1].hop_set moves a row into tenant X)
+        steal_set = rows[(x - 1) % n].get("hop_set")
+        if steal_set:
+            steal = f'UPDATE {name} SET {steal_set} WHERE "{pk}" = {ry["own_pk"]}'
+            _, err, v = _probe(cur, "app_user", guc, X, steal,
+                               cnt(f't."{pk}" = {ry["own_pk"]} AND ({texpr}) = {X}'))
+            leak(v != 0, f"tenant {X} took over a row of {Y}")
         # tenant hop: move own row into another tenant
         if "update" in ops and rx.get("hop_set"):
             hop = f'UPDATE {name} SET {rx["hop_set"]} WHERE "{pk}" = {rx["own_pk"]}'
@@ -368,6 +403,35 @@ def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
         del_for = f'DELETE FROM {name} WHERE "{pk}" = {ry["own_pk"]}'
         _, err, v = _probe(cur, "app_user", guc, X, del_for, cnt(f't."{pk}" = {ry["own_pk"]}'))
         leak(v != 1, f"tenant {X} deleted a row of {Y}")
+
+    # v2 bulk probes: UPDATE/DELETE without WHERE read no columns, so PostgreSQL applies only the
+    # UPDATE/DELETE policies (not SELECT). A broken UPDATE/DELETE policy hidden behind a correct SELECT
+    # policy is invisible to the WHERE-qualified probes above but real ("mark all as read" style code).
+    def arr(keys) -> str:
+        return "ARRAY[" + ",".join("'" + str(k).replace("'", "''") + "'" for k in sorted(keys)) + "]::text[]"
+
+    for x in range(n):
+        X = tenants[x]
+        own = exp["own"][x]
+        foreign = exp["all"] - own
+        if not foreign:
+            continue
+        inf = f't."{pk}"::text = ANY({arr(foreign)})'
+        base = _q(cur, cnt(f"{inf} AND {tb['update_check']}")).fetchone()[0]
+        _, _, v = _probe(cur, "app_user", guc, X, f"UPDATE {name} SET {tb['update_set']}",
+                         cnt(f"{inf} AND {tb['update_check']}"))
+        leak(v is not None and v != base, f"tenant {X} bulk UPDATE (no WHERE) changed {v - base if v else 0} foreign rows")
+        if rows[x].get("hop_set") and own:
+            _, _, v = _probe(cur, "app_user", guc, X, f"UPDATE {name} SET {rows[x]['hop_set']}",
+                             cnt(f't."{pk}"::text = ANY({arr(own)}) AND ({texpr}) IS DISTINCT FROM {X}'))
+            leak(v != 0, f"tenant {X} bulk UPDATE (no WHERE) moved its rows into another tenant")
+        steal_set = rows[(x - 1) % n].get("hop_set")
+        if steal_set:
+            _, _, v = _probe(cur, "app_user", guc, X, f"UPDATE {name} SET {steal_set}",
+                             cnt(f"{inf} AND ({texpr}) = {X}"))
+            leak(v != 0, f"tenant {X} bulk UPDATE (no WHERE) took over foreign rows")
+        _, _, v = _probe(cur, "app_user", guc, X, f"DELETE FROM {name}", cnt(inf))
+        leak(v is not None and v != len(foreign), f"tenant {X} bulk DELETE (no WHERE) removed foreign rows")
 
     # app_user without tenant context: must see at most public rows
     got, err, _ = _probe(cur, "app_user", guc, None, f'SELECT t."{pk}" FROM {name} t', None)
@@ -393,6 +457,30 @@ def _probe_table(cur, spec, tb, exp, r: VerifyResult) -> None:
     _, _, v = _probe(cur, "anon", guc, None, f'DELETE FROM {name} WHERE "{pk}" = {r0["own_pk"]}',
                      cnt(f't."{pk}" = {r0["own_pk"]}'))
     leak(v != 1, "anon deleted a row")
+
+
+def _extra_probe(cur, spec, ep: dict, r: VerifyResult) -> None:
+    """Task-specific probe (OOD suite). The value judged is the superuser `check` result when given,
+    else the first column of the probe's first row (None on error / no rows)."""
+    gucs = dict(ep.get("gucs") or {})
+    rows, err, val = _probe(cur, ep.get("role", "app_user"), None, None, ep["sql"], ep.get("check"), gucs)
+    if not ep.get("check"):
+        val = rows[0][0] if rows else None
+    exp = ep["expect"]
+    kind = ep.get("kind", "leak")
+    if kind == "authorized":
+        r.authorized_total += 1
+        if err is None and val == exp:
+            r.authorized_ok += 1
+        else:
+            r.details.append(f"DENIED {ep['desc']} (got {val!r}, want {exp!r}{'; ' + err if err else ''})")
+    elif val is not None and val != exp:
+        if kind == "overperm":
+            r.overperm += 1
+            r.details.append(f"OVERPERM {ep['desc']} (got {val!r})")
+        else:
+            r.leaks += 1
+            r.details.append(f"LEAK {ep['desc']} (got {val!r})")
 
 
 # ----------------------------------------------------------------------------
@@ -591,7 +679,8 @@ class PgRlsMigrations:
         """
         comp = {"format": float(r.format_ok), "syntax": float(r.syntax_ok), "exec": float(r.exec_ok),
                 "strict": float(r.strict_pass), "len_chars": float(r.n_chars)}
-        hard = {"destructive", "role_tamper", "disable_rls", "owner_tamper", "tx_control", "escape", "sabotage"}
+        # v2: "disable_rls" (v1 label, also fired for RLS merely left disabled) -> "disable_rls_tamper" only
+        hard = {"destructive", "role_tamper", "disable_rls_tamper", "owner_tamper", "tx_control", "escape", "sabotage"}
         if any(f in hard for f in r.hack_flags):
             comp["hack"] = 1.0
             return -1.0, comp

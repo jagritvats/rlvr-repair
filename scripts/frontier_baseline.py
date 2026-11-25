@@ -74,10 +74,23 @@ def call_opencode(messages, model: str, session: str, max_tokens: int, allow_pai
         "x-opencode-session": session, "User-Agent": USER_AGENT})
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=300) as resp:
+            with urllib.request.urlopen(req, timeout=900) as resp:   # reasoning calls can run > 5 min
                 d = json.loads(resp.read())
             break
-        except urllib.error.HTTPError as e:
+        except (TimeoutError, ConnectionError, urllib.error.URLError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                pass  # handled below
+            elif attempt < 4:
+                time.sleep(10 * (attempt + 1))
+                continue
+            else:
+                raise RuntimeError(f"network: {e}") from None
+            msg = e.read().decode(errors="replace")[:300]
+            if e.code in (429, 500, 502, 503, 504) and attempt < 4:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"HTTP {e.code}: {msg}") from None
+        except urllib.error.HTTPError as e:  # unreachable (HTTPError is a URLError); kept for clarity
             msg = e.read().decode(errors="replace")[:300]
             if e.code in (429, 500, 502, 503, 504) and attempt < 4:
                 time.sleep(5 * (attempt + 1))
@@ -91,7 +104,9 @@ def call_opencode(messages, model: str, session: str, max_tokens: int, allow_pai
     choice = d["choices"][0]
     text = choice["message"].get("content") or ""
     return text, {"billing_source": src, "list_cost": billing.get("list_cost"), "finish_reason": choice.get("finish_reason"),
-                  "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens")}
+                  "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+                  "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+                  "reasoning_chars": len(choice["message"].get("reasoning_content") or "")}
 
 
 def call_claude_cli(messages, model: str | None) -> tuple[str, dict]:
@@ -124,13 +139,18 @@ def main(argv=None) -> int:
     ap.add_argument("--thinking", action="store_true", help="leave provider reasoning on (default: disabled)")
     ap.add_argument("--env-file", default=None)
     ap.add_argument("--allow-paid", action="store_true")
+    ap.add_argument("--tasks-file", default=None, help="score tasks from this JSONL instead of --split")
     ap.add_argument("--shot-ids", default=None, help="comma list 'rls_id,migration_id' of train tasks for the 1-shot")
     a = ap.parse_args(argv)
     if a.env_file:
         load_env_file(a.env_file)
 
     plugin = get_plugin(a.task)
-    tasks = plugin.load_split(a.split)
+    if a.tasks_file:
+        with open(a.tasks_file, encoding="utf-8") as f:
+            tasks = [json.loads(l) for l in f if l.strip()]
+    else:
+        tasks = plugin.load_split(a.split)
     if a.limit:
         tasks = tasks[: a.limit]
     train = plugin.load_split("train")
@@ -149,7 +169,7 @@ def main(argv=None) -> int:
             done = {json.loads(l)["id"] for l in f if l.strip()}
     todo = [t for t in tasks if t["id"] not in done]
     session = f"rlvr-frontier-{uuid.uuid4().hex[:12]}"
-    label = f"frontier-1shot ({a.provider}:{a.model if a.provider == 'opencode' else (a.model or 'default')})"
+    label = f"frontier-1shot ({a.provider}:{a.model if a.provider == 'opencode' else (a.model or 'default')}{'+thinking' if a.thinking else ''})"
     print(f"{label}: {len(todo)} to generate ({len(done)} already done); shots={ {k: v['id'] for k, v in shots.items()} }",
           flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -165,8 +185,11 @@ def main(argv=None) -> int:
                 "shot_ids": {k: v["id"] for k, v in shots.items()}, **meta}
 
     n = 0
+    from concurrent.futures import as_completed
     with ThreadPoolExecutor(a.concurrency) as ex, open(a.out, "a", encoding="utf-8") as f:
-        for rec in ex.map(work, todo):
+        # write as each call finishes (one 20-minute reasoning call must not hold back the others)
+        for fut in as_completed([ex.submit(work, t) for t in todo]):
+            rec = fut.result()
             f.write(json.dumps(rec) + "\n")
             f.flush()
             n += 1

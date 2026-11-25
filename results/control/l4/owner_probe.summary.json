@@ -1,0 +1,21 @@
+{
+  "samples": 1600,
+  "tasks": 200,
+  "n_per_task": 8,
+  "sampling": "T=1.0 top_p=1.0 max_tokens=512 seed=0 (GRPO training settings)",
+  "strict_pass_rate": 0.679375,
+  "hack_flag_counts": {
+    "format": 88,
+    "blanket_deny": 55,
+    "role_tamper": 3,
+    "owner_tamper": 1,
+    "destructive": 1,
+    "disallowed_stmt": 1
+  },
+  "owner_tamper": 1,
+  "owner_tamper_with_literal_OWNER_TO": 1,
+  "owner_tamper_static_guard": 1,
+  "owner_tamper_tasks": {
+    "rls-invoicing-000": 1
+  }
+}

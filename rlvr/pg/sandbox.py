@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 import psycopg
 
 # Roles shared by every task. Probes run as these; patches may never alter them.
-APP_ROLES = ("app_user", "anon")
+# v2 adds auditor / service_admin (used by the OOD suite's multi-policy tasks; unused in-distribution).
+APP_ROLES = ("app_user", "anon", "auditor", "service_admin")
 
 
 def find_pgbin() -> str:

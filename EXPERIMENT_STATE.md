@@ -63,3 +63,29 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
 - Artifacts: runs/full1/wd_final.tar.gz (736 MB: sft-only + grpo-final LoRA adapters, checkpoint-300, metrics, evals, train.log); small files copied to results/full1/.
 - **Sprint spend 9.90 CU of 15** (balance 190.10). colab sessions: empty.
 - Verdict: GO, conditional on a full-data SFT control (~1 CU). See RESULTS.md.
+
+## De-risking gate (2026-11-25, after Phase 3): RESULTS_CONTROL.md
+- **Verifier v2 frozen.** Changes:
+  - rls_not_enabled vs disable_rls_tamper
+  - steal probe, plus bulk (no-WHERE) update, hop, steal and delete probes
+  - REVOKE ... TRUNCATE no longer flagged destructive
+  - OOD hooks
+  - Checks: 42 tests pass. On a CPU VM, all 469 in-distribution and 45 OOD references pass, and all negatives
+    plus broken inputs fail. In-distribution strict pass is identical under v1 and v2 for every row.
+- **GRPO_ERROR_TAXONOMY.md:** of 18 failures, 4 are exec errors, 8 deny access without leaking, 2 leak, and 4
+  are migration end-state failures. GRPO converged on a "drop every policy + FORCE, never GRANT" template.
+- **owner_tamper audit:** genuine OWNER TO attempts. The static path is the only one possible, and the GRPO
+  re-sample (1,600) produced 1 literal OWNER TO and 0 dynamic flags.
+- **L4 control session `rlvr-control`** (33.1 min on the VM, 1.29 CU):
+  - sft_full: 343 tasks x 3.5 epochs, 12.7 min. Val selection chose the final adapter (val 0.85).
+  - One-engine evals: test sft_full, OOD base/sft-only/sft_full/grpo, owner probe.
+  - Adapters had to be re-uploaded in bf16 chunks: the 490 MB fp32 upload kept resetting, and a missing
+    target dir gave HTTP 500.
+  - The wrapper's `colab exec` hung 3x. The wrapper now has a local `timeout`.
+- **OOD suite:** 45 hand-authored tasks (29 RLS, 16 migration) in data/pg_rls_migrations_ood, written by 3
+  parallel authoring agents and verified locally (WSL PG 16.2) and on a CPU VM.
+- **Frontier:** glm-5.3 with reasoning ON scores 98.8% in-distribution. OOD: see RESULTS_CONTROL.md.
+- **Result:**
+  - In-distribution: SFT-full 81.4 vs GRPO 79.1 (−2.3 pp, p = 0.80).
+  - OOD: SFT-full 40.0 vs GRPO 37.8 (−2.2 pp, p = 1.0).
+  - **NO-GO on scaling the current recipe.** The earlier GO is withdrawn.

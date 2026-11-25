@@ -1,0 +1,30 @@
+{
+  "by_family": {
+    "migration": 16,
+    "rls": 29
+  },
+  "by_template": {
+    "ood:definer": 1,
+    "ood:fkattach": 3,
+    "ood:forceowner": 2,
+    "ood:matview": 1,
+    "ood:mig:composite": 3,
+    "ood:mig:fk": 3,
+    "ood:mig:notnull": 2,
+    "ood:mig:pattern": 5,
+    "ood:mig:trap": 3,
+    "ood:permres": 7,
+    "ood:preserve": 7,
+    "ood:upsert": 2,
+    "ood:usingcheck": 2,
+    "ood:viewleak": 3,
+    "ood:viewowner": 1
+  },
+  "modules": [
+    "tasks.ood.rls_a",
+    "tasks.ood.rls_b",
+    "tasks.ood.mig"
+  ],
+  "n": 45,
+  "sha256": "29b5933ca8567fdc619cf1023df2287264e3baa911225994c6b9819fcebf269d"
+}

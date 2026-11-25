@@ -39,9 +39,10 @@ job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies wi
   local action="$1"; shift
   local i
   for i in 1 2 3; do
-    if colab exec -s "$SESSION" -f "$JOB" --timeout 600 --env "JOB_ACTION=$action" --env "JOB_PHASE=$PHASE" \
+    # local timeout: after a "Connection was lost" the CLI can hang forever (seen 3x)
+    if timeout "${EXEC_TIMEOUT:-420}" colab exec -s "$SESSION" -f "$JOB" --timeout 600 --env "JOB_ACTION=$action" --env "JOB_PHASE=$PHASE" \
         --env "RUN=$RUN" --env "BUDGET_MIN=$BUDGET_MIN" --env "GRPO_STEPS=${GRPO_STEPS:-400}" \
-        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}" "$@"; then
+        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}"         --env "ADAPTERS_BYTES=${ADAPTERS_BYTES:-0}" "$@"; then
       return 0
     fi
     echo "[gpu_session] colab exec $action failed (attempt $i); retrying in 15s" >&2
@@ -71,6 +72,10 @@ if [ "${ATTACH:-0}" != 1 ]; then
   python "$ROOT/scripts/make_bundle.py" "$LOCAL_OUT/bundle.tar.gz"
   colab upload -s "$SESSION" "$LOCAL_OUT/bundle.tar.gz" /content/bundle.tar.gz
   job launch
+  # optional large upload AFTER launch, so it overlaps with install/training (e.g. control phase adapters)
+  if [ -n "${EXTRA_UPLOAD:-}" ]; then
+    colab upload -s "$SESSION" "${EXTRA_UPLOAD%%::*}" "${EXTRA_UPLOAD##*::}" || echo "[gpu_session] EXTRA_UPLOAD failed"
+  fi
 fi
 
 t0=$(date +%s)

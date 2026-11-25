@@ -294,7 +294,8 @@ def run_sft(a, plugin) -> None:
         output_dir=out_dir, per_device_train_batch_size=a.sft_batch, gradient_accumulation_steps=a.sft_grad_accum,
         num_train_epochs=a.sft_epochs, max_steps=a.max_steps if a.max_steps > 0 else -1,
         learning_rate=a.sft_lr, lr_scheduler_type="cosine", warmup_ratio=0.05, warmup_steps=3, logging_steps=5,
-        save_strategy="steps", save_steps=25, save_total_limit=2, bf16=True, optim="adamw_8bit",
+        save_strategy="steps", save_steps=a.sft_save_steps, save_total_limit=a.sft_save_limit or None,
+        bf16=True, optim="adamw_8bit",
         seed=a.seed, report_to="none", max_length=a.max_seq_len, max_seq_length=a.max_seq_len,
         completion_only_loss=True, dataset_num_proc=1, packing=False,
     ), critical={"output_dir", "completion_only_loss"})
@@ -303,7 +304,7 @@ def run_sft(a, plugin) -> None:
     ck = latest_checkpoint(out_dir) if a.resume else None
     log(f"SFT start (resume={ck})")
     trainer.train(resume_from_checkpoint=ck)
-    final = os.path.join(a.out, "sft-only")
+    final = os.path.join(a.out, a.sft_final_name)
     model.save_pretrained(final)
     tok.save_pretrained(final)
     log(f"saved {final}")
@@ -379,6 +380,9 @@ def main(argv=None) -> int:
     ap.add_argument("--sft-batch", type=int, default=2)
     ap.add_argument("--sft-grad-accum", type=int, default=4)
     ap.add_argument("--sft-lr", type=float, default=2e-4)
+    ap.add_argument("--sft-save-steps", type=int, default=25)
+    ap.add_argument("--sft-save-limit", type=int, default=2, help="0 = keep every checkpoint")
+    ap.add_argument("--sft-final-name", default="sft-only")
     # GRPO
     ap.add_argument("--num-generations", type=int, default=8)
     ap.add_argument("--grpo-batch", type=int, default=8, help="per-device completions per micro-batch")
