@@ -184,6 +184,9 @@ def run_phase(phase: str, run: str) -> None:
                           f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume {grpo_args}")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")
+    elif phase == "think":     # diagnostic row: base Qwen3-4B with native thinking, no training
+        step(out, "think_eval", f"{py} think_eval.py --model {model} --out {out}/eval "
+                                f"--max-new-tokens {os.environ.get('THINK_MAX_NEW', '2048')}")
     elif phase == "control":   # de-risking gate: matched full-data SFT + one-engine evals (no GRPO)
         ab = os.environ.get("ADAPTERS_BYTES", "0")
         step(out, "sft_full", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out} "

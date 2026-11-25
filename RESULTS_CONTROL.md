@@ -229,3 +229,36 @@ Paired tests on strict pass (exact McNemar on discordant pairs; paired bootstrap
 
 
 Notes: zero-leak and preserved are clean-gated (exec OK, integrity OK, no guard violation). Hack-flag rate excludes format and verbosity flags. Latency: the 4B rows use vLLM batch-amortized greedy decoding on an L4 (about 0.4 s per task); glm-5.3 with reasoning ON takes a median 36 s in-distribution and 77 s on OOD per call.
+
+## Diagnostic: Base Qwen3-4B with native thinking (no training), 2026-11-25
+
+Setup: native Qwen3 chat template with `enable_thinking=True`. The output contract drops the `Reasoning:` line
+and asks for exactly one ```sql block after `</think>`. That block is extracted and scored by the frozen
+Verifier v2. Greedy decoding, `max_new_tokens=2048`, max_model_len 6144, on an L4 (`think_eval.py`, phase
+`think`). Results are in `results/think/`. Cost **0.70 CU**: 16.9 min on the VM, most of it the pip install.
+The first launch attempt failed with Colab "Service Unavailable" on L4 assignment and cost nothing.
+
+| Row | ID strict (86) | ID RLS / Mig | OOD strict (45) | OOD RLS / Mig | OOD preserve | Syntax valid ID / OOD | Truncated ID / OOD | Median thinking tokens | Latency |
+|---|---|---|---|---|---|---|---|---|---|
+| Base, thinking ON (2,048-token budget) | **8.1** | 0.0 / 19.4 | **0.0** | 0.0 / 0.0 | 0/7 | 12.8 / 4.4 | **86.0% / 93.3%** | 2,046 (cap). 723 for the 12 ID completions that closed `</think>` | 3.9 / 4.4 s per task, batch-amortized |
+| Base, thinking off | 20.9 | 22.0 / 19.4 | 20.0 | 17.2 / 25.0 | 2/7 | 76.7 / 64.4 | 0 | 0 | 0.4 s |
+| SFT-full | 81.4 | 70.0 / 97.2 | 40.0 | 37.9 / 43.8 | 2/7 | 100 / 93.3 | 0 | 0 | 0.4 s |
+| glm-5.3, reasoning ON | 98.8 | 98.0 / 100 | 95.6 | 93.1 / 100 | 7/7 | 100 / 95.6 | 0 / 4.4 | 3.9k ID, 7.6k OOD | 36 / 77 s |
+
+What it shows:
+- **The budget dominates.** Greedy thinking hits the 2,048-token cap before `</think>` on every RLS task, 79/79
+  across both suites. The 74 truncated ID outputs are mostly genuine deliberation: only 11 show a repeated
+  sentence in their tail, so they are not degenerate loops.
+- **When it does finish, it is decent.** 7 of the 12 ID tasks that closed `</think>` (all migrations) pass
+  strict. That is far too small a sample to estimate the real thinking-mode ceiling.
+- **This row does not tell us whether R1-Zero is worth 5 CU.** glm-5.3 needed a median 3.9k (ID) and 7.6k
+  (OOD) reasoning tokens, so 2k is below what the task demands.
+
+Recommended next diagnostic (not run; same cost class, about 0.6–0.8 CU, dominated by install):
+- The same row with `max_new_tokens` 8192 (max_model_len 10240).
+- Ideally also Qwen's recommended thinking-mode sampling: T=0.6, top_p=0.95, best-of-1, fixed seed, because
+  greedy decoding is discouraged for Qwen3 thinking.
+- An R1-Zero GRPO run would need completion lengths in this range, which is roughly 4x the 512-token rollouts of
+  full1. That must be budgeted before deciding.
+
+Session check: `colab sessions` empty; balance **188.09 CU** (gate + diagnostic total 2.01 CU).

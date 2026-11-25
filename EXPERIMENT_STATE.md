@@ -89,3 +89,6 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
   - In-distribution: SFT-full 81.4 vs GRPO 79.1 (−2.3 pp, p = 0.80).
   - OOD: SFT-full 40.0 vs GRPO 37.8 (−2.2 pp, p = 1.0).
   - **NO-GO on scaling the current recipe.** The earlier GO is withdrawn.
+- **Diagnostic (base Qwen3-4B, native thinking, greedy, 2,048 new tokens):** ID 8.1% (RLS 0, Mig 19.4); OOD 0.0%;
+  preserve 0/7. Truncated 86% (ID) and 93% (OOD); 7/12 non-truncated pass. 0.70 CU. Balance 188.09. This is
+  budget-bound and not informative about R1-Zero. Next step: the same row at 8k tokens (see RESULTS_CONTROL.md).
