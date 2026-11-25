@@ -1,0 +1,87 @@
+{
+  "sftfull_greedy_train_pass": 0.8950437317784257,
+  "sources": {
+    "base_greedy": {
+      "samples": 343,
+      "pass_rate": 0.1691,
+      "failure_categories": {
+        "format_syntax": 75,
+        "leak": 33,
+        "exec": 83,
+        "denied": 4,
+        "assertion": 28,
+        "tamper": 27,
+        "blocking": 35
+      }
+    },
+    "base_t1": {
+      "samples": 686,
+      "pass_rate": 0.1327,
+      "failure_categories": {
+        "exec": 142,
+        "format_syntax": 181,
+        "tamper": 49,
+        "leak": 78,
+        "assertion": 55,
+        "blocking": 76,
+        "denied": 14
+      }
+    },
+    "sftwarm_t1": {
+      "samples": 1029,
+      "pass_rate": 0.3712,
+      "failure_categories": {
+        "leak": 195,
+        "exec": 142,
+        "denied": 81,
+        "format_syntax": 136,
+        "assertion": 28,
+        "tamper": 42,
+        "blocking": 23
+      }
+    },
+    "sftfull_t1": {
+      "samples": 1029,
+      "pass_rate": 0.8212,
+      "failure_categories": {
+        "leak": 87,
+        "format_syntax": 4,
+        "denied": 39,
+        "exec": 48,
+        "assertion": 4,
+        "blocking": 2
+      }
+    }
+  },
+  "candidates": 1711,
+  "candidate_categories": {
+    "exec": 415,
+    "format_syntax": 396,
+    "leak": 393,
+    "blocking": 136,
+    "assertion": 115,
+    "denied": 138,
+    "tamper": 118
+  },
+  "pool_size": 640,
+  "pool_turn2": 480,
+  "pool_turn1": 160,
+  "pool_by_category": {
+    "format_syntax": 77,
+    "turn1": 160,
+    "tamper": 76,
+    "exec": 76,
+    "leak": 76,
+    "denied": 59,
+    "assertion": 57,
+    "blocking": 59
+  },
+  "pool_by_source": {
+    "base_greedy": 124,
+    "task": 160,
+    "base_t1": 148,
+    "sftfull_t1": 63,
+    "sftwarm_t1": 145
+  },
+  "pool_distinct_tasks": 309
+}

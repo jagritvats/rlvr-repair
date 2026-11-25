@@ -184,6 +184,14 @@ def run_phase(phase: str, run: str) -> None:
                           f"--max-steps {steps} --wall-clock-min {left(25):.0f} --resume {grpo_args}")
         step(out, "eval_grpo", f"{py} eval_ladder.py --split test --model {model} --adapter {out}/grpo-final "
                                f"--label sft+grpo --out {out}/eval")
+    elif phase == "pilot":     # turn-2 failure-conditioned GRPO pilot (train split only), then 2-turn eval
+        steps_p = int(os.environ.get("PILOT_STEPS", "100"))
+        step(out, "mine", f"{py} pilot_mine.py --model {model} --out {out}")
+        step(out, "grpo2t", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} "
+                            f"--init-adapter /content/adapters/sft-full --prompts-file {out}/pool.jsonl "
+                            f"--grpo-out-name grpo2t-final --max-steps {steps_p} --grpo-lr {os.environ.get('PILOT_LR', '1e-5')} "
+                            f"--wall-clock-min {left(14):.0f} --resume")
+        step(out, "eval2t", f"{py} pilot_eval.py --model {model} --pilot {out}/grpo2t-final --out {out}/eval")
     elif phase == "ooddiag":   # OOD-only diagnostic: rows B/C (2-turn feedback), A (thinking 8k), D (8B, if time)
         os.environ["DIAG_T0"] = str(t_start)
         step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
@@ -232,7 +240,7 @@ def _alive(run: str) -> int | None:
 
 def launch(phase: str, run: str) -> None:
     if _alive(run):
-        p(f"run {run} already alive (pid {_alive(run)}); not relaunching")
+        p(f"run {run} already alive (pid {_alive(run)}); not relaunching (launched phase={phase} run={run} earlier)")
         return
     extract_bundle()
     out = os.path.join(OUT_ROOT, run)

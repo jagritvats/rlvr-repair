@@ -99,3 +99,11 @@ Sprint cap: 15 CU total for Day-1 validation. CPU VMs are used for Phases 0-1.
   - D (8B) skipped by the 15-min rule.
   - Decision: no thinking RL. 2-turn feedback only as a staged ~3 CU pilot with a hard gate (OOD T2 ≥ 55%,
     recovery ≥ 30%); otherwise wrap.
+- **Turn-2 GRPO pilot (3.72 CU; balance 183.40): gate FAIL, Track A wrapped.**
+  - Mining: 480 turn-2 items from 343 train tasks, plus 160 turn-1 anchor prompts.
+  - Training: 100 GRPO steps from SFT-full. Rollout strict pass rose from 0.46 to 0.79.
+  - OOD 2-turn: pilot 44.4 → 48.9, recovery 2/25 (8%), vs SFT-full 40.0 → 46.7, recovery 3/27. McNemar on T2:
+    p = 1.0. ID: 88.4 → 94.2 vs 80.2 → 84.9 (p ≈ 0.06).
+  - Overrun of 0.22 CU over the 3.5 cap. A lost `colab exec` on launch made the retry loop miss its launch
+    marker and start a duplicate VM; it was stopped by hand.
+  - `colab sessions` is empty.

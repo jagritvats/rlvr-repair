@@ -322,13 +322,19 @@ def run_grpo(a, plugin) -> None:
     try:
         tasks = plugin.load_split("train")
         prompts, keep = [], []
-        for i, t in enumerate(tasks):
-            p = render_prompt(tok, plugin.build_messages(t))
+        if a.prompts_file:   # pre-built conversations (e.g. turn-2 failure + feedback), keyed to train tasks
+            idx_of = {t["id"]: i for i, t in enumerate(tasks)}
+            items = [json.loads(l) for l in open(a.prompts_file, encoding="utf-8") if l.strip()]
+            src = [(idx_of[it["task_id"]], it["messages"]) for it in items]
+        else:
+            src = [(i, plugin.build_messages(t)) for i, t in enumerate(tasks)]
+        for i, msgs in src:
+            p = render_prompt(tok, msgs)
             n = len(tok(p, add_special_tokens=False)["input_ids"])
             if n <= a.max_prompt_len:
                 prompts.append(p)
                 keep.append(i)
-        log(f"GRPO prompts: {len(keep)}/{len(tasks)} within {a.max_prompt_len} tokens")
+        log(f"GRPO prompts: {len(keep)}/{len(src)} within {a.max_prompt_len} tokens")
         ds = Dataset.from_dict({"prompt": prompts, "task_idx": keep}).shuffle(seed=a.seed)
         runlog = RunLog(a.out)
         out_dir = os.path.join(a.out, "grpo")
@@ -350,7 +356,7 @@ def run_grpo(a, plugin) -> None:
         log(f"GRPO start (resume={ck}) G={a.num_generations} batch={a.grpo_batch}x{a.grpo_grad_accum}")
         trainer.train(resume_from_checkpoint=ck)
         runlog.flush(trainer.state.global_step, kind="reward_final")
-        final = os.path.join(a.out, "grpo-final")
+        final = os.path.join(a.out, a.grpo_out_name)
         model.save_pretrained(final)
         tok.save_pretrained(final)
         log(f"saved {final} at step {trainer.state.global_step}")
@@ -394,6 +400,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-vllm", action="store_true")
     ap.add_argument("--verifier-workers", type=int, default=0)
     ap.add_argument("--verifier-port", type=int, default=5460)
+    ap.add_argument("--prompts-file", default=None, help="JSONL {task_id, messages}: GRPO on these conversations")
+    ap.add_argument("--grpo-out-name", default="grpo-final")
     a = ap.parse_args(argv)
 
     if a.smoke:

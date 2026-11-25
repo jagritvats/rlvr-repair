@@ -101,7 +101,10 @@ class Engine:
         from vllm.lora.request import LoRARequest
         prompts = [self.tok.apply_chat_template(c, tokenize=False, add_generation_prompt=True, enable_thinking=think)
                    for c in convs]
-        lora = LoRARequest("sft_full", 1, adapter) if adapter else None
+        if adapter:   # vLLM caches adapters by id: one id per distinct path
+            self.ids = getattr(self, "ids", {})
+            self.ids.setdefault(adapter, len(self.ids) + 1)
+        lora = LoRARequest(f"a{self.ids[adapter]}", self.ids[adapter], adapter) if adapter else None
         t0 = time.time()
         outs = self.llm.generate(prompts, sp, lora_request=lora)
         wall = time.time() - t0
