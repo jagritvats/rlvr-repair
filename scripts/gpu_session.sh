@@ -34,6 +34,9 @@ ROOT="$GPU_SESSION_ROOT"
 LOCAL_OUT="${LOCAL_OUT:-$ROOT/runs/$RUN}"   # override to keep large artifacts outside the repo
 JOB="$ROOT/scripts/colab_gpu_job.py"
 mkdir -p "$LOCAL_OUT"
+# forward every DOCRAG_* knob (docrag phase, novel-methods elephant test) to the VM job
+DR_ENV=()
+while IFS='=' read -r k v; do [ -n "$k" ] && DR_ENV+=(--env "$k=$v"); done < <(env | grep '^DOCRAG_' || true)
 
 job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies with "Connection was lost")
   local action="$1"; shift
@@ -42,7 +45,7 @@ job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies wi
     # local timeout: after a "Connection was lost" the CLI can hang forever (seen 3x)
     if timeout "${EXEC_TIMEOUT:-420}" colab exec -s "$SESSION" -f "$JOB" --timeout 600 --env "JOB_ACTION=$action" --env "JOB_PHASE=$PHASE" \
         --env "RUN=$RUN" --env "BUDGET_MIN=$BUDGET_MIN" --env "GRPO_STEPS=${GRPO_STEPS:-400}" \
-        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}"         --env "ADAPTERS_BYTES=${ADAPTERS_BYTES:-0}" "$@"; then
+        --env "MODEL=${MODEL:-unsloth/Qwen3-4B}" --env "QUANT=${QUANT:-4bit}" --env "GRPO_ARGS=${GRPO_ARGS:-}"         --env "ADAPTERS_BYTES=${ADAPTERS_BYTES:-0}" ${DR_ENV[@]+"${DR_ENV[@]}"} "$@"; then
       return 0
     fi
     echo "[gpu_session] colab exec $action failed (attempt $i); retrying in 15s" >&2
@@ -88,7 +91,7 @@ cleanup() {
   exit $rc
 }
 
-echo "[gpu_session] usage before:"; colab usage
+echo "[gpu_session] usage before:"; timeout 60 colab usage || true
 trap cleanup EXIT INT TERM          # armed before `colab new` so a half-created VM is still stopped
 if [ "${ATTACH:-0}" != 1 ]; then
   colab new -s "$SESSION" --gpu L4

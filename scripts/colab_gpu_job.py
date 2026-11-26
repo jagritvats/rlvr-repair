@@ -270,6 +270,17 @@ def run_phase(phase: str, run: str) -> None:
         step(out, "eval", f"{py} seeds_eval.py --model {model} --rows {rows} --splits ood,id --out {out}/eval")
         # bf16 in place (lossless for vLLM / the 4-bit GRPO init), so the light collect ships ~2 x 132 MB
         step(out, "bf16", f"{py} scripts/lora_bf16.py " + " ".join(f"{out}/s{s}/sft-full" for s in seeds))
+    elif phase == "docrag":    # novel methods elephant test: PG16 docs in context, eval only (docrag_eval.py)
+        # adapters arrive by chunked upload after launch (scripts/docrag_upload.sh -> <root>/adapters/{sft-full,grpo-s0})
+        ad = f"{ROOT_DIR}/adapters"
+        for name in ("sft-full", "grpo-s0"):
+            wait_file(out, f"{ad}/{name}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "15")))
+        os.environ["DOCRAG_T0"] = str(t_start)   # the eval's --deadline-min counts from phase start
+        dl = float(os.environ.get("DOCRAG_DEADLINE_MIN", "26"))
+        step(out, "docrag_eval", f"{py} docrag_eval.py --model {model} "
+                                 f"--adapters grpo={ad}/grpo-s0,sftfull={ad}/sft-full,base= "
+                                 f"--stages {os.environ.get('DOCRAG_STAGES', '1,2,3')} --deadline-min {dl:.1f} "
+                                 f"--out {out}/eval" + (" --dry" if DRY else ""))
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")
