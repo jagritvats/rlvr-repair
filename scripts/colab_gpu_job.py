@@ -281,6 +281,14 @@ def run_phase(phase: str, run: str) -> None:
                                  f"--adapters grpo={ad}/grpo-s0,sftfull={ad}/sft-full,base= "
                                  f"--stages {os.environ.get('DOCRAG_STAGES', '1,2,3')} --deadline-min {dl:.1f} "
                                  f"--out {out}/eval" + (" --dry" if DRY else ""))
+    elif phase == "e1_eval":   # E1: crossed-transfer + hard-suite tables, eval only (e1_eval.py)
+        # 10 adapters arrive one by one by chunked upload after launch (scripts/e1_upload.sh -> <root>/adapters/<name>);
+        # e1_eval.py schedules around missing ones and skips rows whose adapter never arrives
+        os.environ["E1_T0"] = str(t_start)   # the eval's --deadline-min counts from phase start
+        dl = float(os.environ.get("E1_DEADLINE_MIN", "60"))
+        step(out, "e1_eval", f"{py} e1_eval.py --model {model} --adapters-dir {ROOT_DIR}/adapters "
+                             f"--deadline-min {dl:.1f} --adapter-wait-min {os.environ.get('E1_ADAPTER_WAIT_MIN', '30')} "
+                             f"--out {out}/eval" + (" --dry" if DRY else ""))
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")
