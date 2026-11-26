@@ -1,0 +1,22 @@
+[
+ {
+  "label": "qwen35-off-ood",
+  "tasks": "data/pg_rls_migrations_ood/ood.jsonl",
+  "thinking": false,
+  "k": 10,
+  "max_new": 512,
+  "passes": 1,
+  "est_min": 2,
+  "reserve_min": 0.0
+ },
+ {
+  "label": "qwen35-off-hard",
+  "tasks": "data/pg_rls_migrations_ood_hard/ood_hard.jsonl",
+  "thinking": false,
+  "k": 10,
+  "max_new": 512,
+  "passes": 1,
+  "est_min": 2,
+  "reserve_min": 0.0
+ }
+]

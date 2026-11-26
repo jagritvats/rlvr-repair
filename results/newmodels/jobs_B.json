@@ -1,0 +1,40 @@
+[
+ {
+  "label": "granite42-off-ood",
+  "tasks": "data/pg_rls_migrations_ood/ood.jsonl",
+  "thinking": false,
+  "k": 10,
+  "max_new": 512,
+  "passes": 1,
+  "est_min": 2,
+  "reserve_min": 0.0
+ },
+ {
+  "label": "granite42-off-hard",
+  "tasks": "data/pg_rls_migrations_ood_hard/ood_hard.jsonl",
+  "thinking": false,
+  "k": 10,
+  "max_new": 512,
+  "passes": 1,
+  "est_min": 2,
+  "reserve_min": 0.0
+ },
+ {
+  "label": "granite42-on-ood",
+  "tasks": "data/pg_rls_migrations_ood/ood.jsonl",
+  "thinking": true,
+  "k": 4,
+  "max_new": 4096,
+  "passes": 2,
+  "est_min": 5,
+  "reserve_min": 9.0,
+  "autofix": {
+   "pilot_tasks": 12,
+   "threshold": 0.3,
+   "max_new_fix": 8192,
+   "k_fix": 2,
+   "pilot_est_min": 2.0,
+   "est_scale_kfix": 1.3
+  }
+ }
+]
