@@ -34,9 +34,9 @@ ROOT="$GPU_SESSION_ROOT"
 LOCAL_OUT="${LOCAL_OUT:-$ROOT/runs/$RUN}"   # override to keep large artifacts outside the repo
 JOB="$ROOT/scripts/colab_gpu_job.py"
 mkdir -p "$LOCAL_OUT"
-# forward every DOCRAG_* knob (docrag phase, novel-methods elephant test) to the VM job
+# forward every DOCRAG_* / NEWMODEL_* knob (docrag elephant test, new-model probe) to the VM job
 DR_ENV=()
-while IFS='=' read -r k v; do [ -n "$k" ] && DR_ENV+=(--env "$k=$v"); done < <(env | grep '^DOCRAG_' || true)
+while IFS='=' read -r k v; do [ -n "$k" ] && DR_ENV+=(--env "$k=$v"); done < <(env | grep -E '^(DOCRAG|NEWMODEL)_' || true)
 
 job() {  # job ACTION [extra --env ...]   (retries: colab exec sometimes dies with "Connection was lost")
   local action="$1"; shift

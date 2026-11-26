@@ -186,6 +186,10 @@ def run_phase(phase: str, run: str) -> None:
         with open(os.path.join(out, "STATUS"), "w") as f:
             f.write(f"DONE in {(time.time() - t_start) / 60:.1f} min\n")
         return
+    if phase == "newmodel_passk" and not DRY:   # weights download in the background during the pip install
+        subprocess.Popen([sys.executable, "-u", "newmodel_prefetch.py", "Qwen/Qwen3.5-9B",
+                          "ibm-granite/granite-4.2-8b-fp8"], stdout=open(os.path.join(out, "prefetch.log"), "a"),
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=WORK)
     install()
     left = lambda reserve: max(5.0, budget - (time.time() - t_start) / 60 - reserve)  # noqa: E731
     sft = f"{out}/sft-only"
@@ -281,6 +285,11 @@ def run_phase(phase: str, run: str) -> None:
                                  f"--adapters grpo={ad}/grpo-s0,sftfull={ad}/sft-full,base= "
                                  f"--stages {os.environ.get('DOCRAG_STAGES', '1,2,3')} --deadline-min {dl:.1f} "
                                  f"--out {out}/eval" + (" --dry" if DRY else ""))
+    elif phase == "newmodel_passk":   # eval-only base pass@k probe: Qwen3.5-9B + Granite-4.2-8B (newmodel_eval.py)
+        os.environ["NEWMODEL_T0"] = str(t_start)   # --deadline-min counts from phase start
+        dl = float(os.environ.get("NEWMODEL_DEADLINE_MIN", "38"))
+        step(out, "newmodel_eval", f"{py} newmodel_eval.py --deadline-min {dl:.1f} --out {out}/eval"
+                                   + (" --dry" if DRY else ""))
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")
