@@ -7,11 +7,17 @@ seed per pass), frozen Verifier v2. Rows in priority order (deadline-gated; lowe
   1. thinking OFF, 512 new tokens, n=10:  {qwen35, granite42} x {OOD-45, hard-40}
   2. thinking ON, 4096 new tokens, n=4:   {granite42, qwen35} x OOD-45   (reasoning stripped: think_strip.py)
   3. thinking ON, n=4:                     qwen35 x hard-40
+Thinking-on truncation autofix (passk_gen.py, AUTOFIX): before each thinking-on generate group, a pilot of
+1 sample x 12 tasks at the 4096 cap; if > 30% of pilot samples hit the cap or leave </think> unclosed, the
+group runs at 8192 new tokens with k 4 -> 2 (k 1 if 2 does not fit the deadline). A row still > 30% truncated
+is flagged TRUNCATION-BOUND (lower_bound in its summary). Every pass prints a `[gen] TRUNC` line to train.log.
 Engine stages (one subprocess each, so GPU memory is released between models):
   A qwen35   max_len 4096: off-ood, off-hard (one shared generate call)
-  B granite  max_len 6144: off-ood, off-hard, then on-ood as 2 passes of n=2 (pass 2 only if it fits),
+  B granite  max_len 10240: off-ood, off-hard, then on-ood as 2 passes of n=2 (pass 2 only if it fits),
              on-ood keeps QWEN_ON_RESERVE minutes free so qwen35 on-ood (row 2) still fits afterwards
-  C qwen35   max_len 6144: on-ood (n=4 in one pass), then on-hard (row 3)
+  C qwen35   max_len 10240: on-ood (n=4 in one pass), then on-hard (row 3)
+max_len 10240 = longest prompt (1,485 tokens, CPU check) + 8192, loaded up front so the autofix never reloads an
+engine; it only caps one sequence (the KV pool is set by gpu_util: >50k tokens for both models in FP8).
 Precision: FP8 for both, like the earlier Qwen3-8B row (Qwen/Qwen3-8B-FP8): Granite uses IBM's official
 ibm-granite/granite-4.2-8b-fp8 checkpoint; Qwen3.5-9B (no official FP8 at 9B) uses vLLM online fp8, text only.
 bf16 would leave ~2 GB of KV/state cache on a 24 GB L4. Fallback chains below (a failed load tries the next).
@@ -39,7 +45,10 @@ from tasks.registry import get_plugin, make_verifier  # noqa: E402
 T0 = float(os.environ.get("NEWMODEL_T0", time.time()))
 OOD = "data/pg_rls_migrations_ood/ood.jsonl"
 HARD = "data/pg_rls_migrations_ood_hard/ood_hard.jsonl"
-QWEN_ON_RESERVE = 7.0      # min: qwen35 reload (cached weights + compile cache) + on-ood generation
+QWEN_ON_RESERVE = 9.0      # min: qwen35 reload (cached weights + compile cache) + pilot + on-ood generation
+THINK_LEN = 10240          # thinking-on stages: max prompt 1,485 + autofix cap 8192
+AUTOFIX = {"pilot_tasks": 12, "threshold": 0.30, "max_new_fix": 8192, "k_fix": 2, "pilot_est_min": 2.0,
+           "est_scale_kfix": 1.3}
 LOAD_EST = 2.5             # min: engine load + compile when weights are already on disk
 
 ENGINES = {
@@ -60,16 +69,16 @@ ENGINES = {
 
 def job(label, tasks, thinking, k, max_new, est, passes=1, reserve=0.0):
     return {"label": label, "tasks": tasks, "thinking": thinking, "k": k, "max_new": max_new, "passes": passes,
-            "est_min": est, "reserve_min": reserve}
+            "est_min": est, "reserve_min": reserve, **({"autofix": dict(AUTOFIX)} if thinking else {})}
 
 
 STAGES = [
     ("A", "qwen35", 4096, [job("qwen35-off-ood", OOD, False, 10, 512, 2),
                            job("qwen35-off-hard", HARD, False, 10, 512, 2)]),
-    ("B", "granite42", 6144, [job("granite42-off-ood", OOD, False, 10, 512, 2),
+    ("B", "granite42", THINK_LEN, [job("granite42-off-ood", OOD, False, 10, 512, 2),
                               job("granite42-off-hard", HARD, False, 10, 512, 2),
                               job("granite42-on-ood", OOD, True, 4, 4096, 5, passes=2, reserve=QWEN_ON_RESERVE)]),
-    ("C", "qwen35", 6144, [job("qwen35-on-ood", OOD, True, 4, 4096, 4),
+    ("C", "qwen35", THINK_LEN, [job("qwen35-on-ood", OOD, True, 4, 4096, 4),
                            job("qwen35-on-hard", HARD, True, 4, 4096, 4)]),
 ]
 

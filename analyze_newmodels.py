@@ -30,6 +30,30 @@ def solved(s):
     return {t for t, c in (s or {}).get("per_task_correct", {}).items() if c > 0}
 
 
+def nontrunc(d, label, thinking):
+    """Strict pass over non-truncated samples only (finish != length and </think> closed when thinking).
+    -> (n_kept, n_all, pass@1 over kept samples, tasks solved by a kept sample, tasks with >= 1 kept sample)."""
+    p = os.path.join(d, f"{label}.results.jsonl")
+    if not os.path.exists(p):
+        return None
+    rs = [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+    kept = [r for r in rs if r.get("finish_reason") != "length" and (not thinking or r.get("think_closed", True))]
+    tasks = {r["task_id"] for r in kept}
+    return (len(kept), len(rs), (sum(r["strict_pass"] for r in kept) / len(kept)) if kept else None,
+            len({r["task_id"] for r in kept if r["strict_pass"]}), len(tasks))
+
+
+def trunc_cells(s):
+    """-> (cap/k text, autofix status, union truncation %, lower-bound marker)."""
+    t = s.get("trunc") or {}
+    cap = s.get("max_new_tokens")
+    cap0, k0 = s.get("max_new_tokens_planned", cap), s.get("k_planned", s.get("k_requested"))
+    capk = f"{cap0}/{k0}" + (f" -> {cap}/{s.get('k_done')}" if (cap, s.get("k_done")) != (cap0, k0) else "")
+    st = (s.get("autofix") or {}).get("status", "n/a")
+    lb = "**LOWER BOUND**: " + s.get("lower_bound_reason", "") if s.get("lower_bound") else "no"
+    return capk, st, (pct(t.get("trunc_rate")) + "%") if t else "n/a", lb
+
+
 def flags(s):
     f = s.get("exploit_flags") or {}
     return ", ".join(f"{k} {v}" for k, v in sorted(f.items(), key=lambda kv: -kv[1])) or "none"
@@ -102,8 +126,9 @@ def main() -> int:
     w("\nExploit flags (non-format) per row: " + "; ".join(
         f"{lab}: {flags(s)}" for lab, s in rows.items() if s and "-off-" in lab) + ".\n")
 
-    w("## Thinking ON (n = 4, T = 0.7, top-p 0.95, 4,096 new tokens; reasoning stripped before verification)\n")
-    w("| Model | Suite | n | pass@1 | pass@2 | **pass@4** | Tasks solved (any) | </think> closed | Empty answer | "
+    w("## Thinking ON (planned n = 4, T = 0.7, top-p 0.95, 4,096 new tokens; reasoning stripped before "
+      "verification; AUTOFIX may raise the cap to 8,192 with n = 2, see the truncation table)\n")
+    w("| Model | Suite | n | pass@1 | pass@2 | **pass@k_max (4, or 2 after autofix)** | Tasks solved (any) | </think> closed | Empty answer | "
       "Syntax-valid | Exploit-flag rate | Exploits in strict pass | Mean gen tokens (incl. reasoning) | Truncated | "
       "Gen wall (s) |")
     w("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -114,12 +139,36 @@ def main() -> int:
                 w(f"| {nm} | {suite} | {'not planned' if (m, suite) == ('granite42', 'hard') else 'not run'} "
                   "| | | | | | | | | | | | |")
                 continue
-            w(f"| {nm} | {suite.upper()}-{s['n_tasks']} | {s['k_samples']} | {pct(s['pass@1'])} | "
-              f"{pct(s.get('pass@2'))} | **{pct(s.get('pass@4'))}** | {s['solved_tasks_any']}/{s['n_tasks']} | "
+            km = s.get("k_max", s["k_samples"])
+            w(f"| {nm}{' (LOWER BOUND)' if s.get('lower_bound') else ''} | {suite.upper()}-{s['n_tasks']} | "
+              f"{s['k_samples']} (cap {s.get('max_new_tokens')}) | {pct(s['pass@1'])} | "
+              f"{pct(s.get('pass@2'))} | **{pct(s.get(f'pass@{km}'))} (k={km})** | "
+              f"{s['solved_tasks_any']}/{s['n_tasks']} | "
               f"{pct(s.get('think_closed_rate'))}% | {pct(s.get('empty_answer_rate'))}% | {pct(s['syntax_rate'])}% | "
               f"{pct(s['exploit_flag_rate'])}% | {s['exploit_in_strict_pass']} | {s.get('gen_tokens_mean')} | "
               f"{pct(s['truncated_rate'])}% | {s['gen_wall_s']:.0f} |")
     w("\nReference: glm-5.3 reasoning ON, 1 sample: 95.6 on OOD-45; frontier greedy 87-100%.\n")
+
+    w("## Truncation and autofix (every row)\n")
+    w("Truncated = finish_reason `length` or (thinking on) `</think>` never closed. Pilot = 1 sample x 12 tasks at "
+      "the planned cap, run before a thinking-on row; > 30% truncated -> cap 8,192, n 4 -> 2. A row still > 30% "
+      "truncated is a LOWER BOUND. Non-truncated columns score only samples that finished.\n")
+    w("| Row | cap/k planned -> used | Pilot truncated | Autofix | Truncated (row) | Lower bound | "
+      "pass@1 all | pass@1 non-truncated (kept/all) | Solved any: all / non-truncated |")
+    w("|---|---|---|---|---|---|---|---|---|")
+    for lab, s in rows.items():
+        if not s:
+            continue
+        capk, st, tr, lb = trunc_cells(s)
+        pil = (s.get("autofix") or {}).get("pilot")
+        pil = f"{pct(pil['trunc_rate'])}% ({pil['union']}/{pil['n']})" if pil else "-"
+        nt = nontrunc(a.eval, lab, bool(s.get("thinking")))
+        ntc = (f"{pct(nt[2])} ({nt[0]}/{nt[1]})" if nt and nt[2] is not None else
+               (f"none kept (0/{nt[1]})" if nt else "n/a"))
+        sol = f"{s['solved_tasks_any']} / {nt[3]}" if nt else f"{s['solved_tasks_any']} / n/a"
+        w(f"| {lab} | {capk} | {pil} | {st} | {tr} | {lb} | {pct(s['pass@1'])} | {ntc} | {sol} |")
+    lbs = [lab for lab, s in rows.items() if s and s.get("lower_bound")]
+    w(f"\n**Lower-bound rows:** {', '.join(lbs) or 'none'}.\n")
 
     w("## OOD-45 coverage (tasks solved by at least one sample)\n")
     base = {k: solved(v) for k, v in ref.items()}

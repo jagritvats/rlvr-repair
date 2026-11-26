@@ -359,6 +359,13 @@ def status(run: str) -> None:
             tail = f.read().decode(errors="replace").splitlines()[-25:]
         p("---- log tail ----")
         p("\n".join(tail))
+        # thinking-on truncation lines (passk_gen TRUNC / AUTOFIX / TRUNCATION-BOUND) survive log noise
+        with open(lf, "rb") as f:
+            tr = [l for l in f.read().decode(errors="replace").splitlines()
+                  if "[gen] TRUNC" in l or "AUTOFIX" in l or "TRUNCATION-BOUND" in l]
+        if tr:
+            p("---- truncation ----")
+            p("\n".join(tr[-12:]))
     subprocess.run("nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader",
                    shell=True)
     subprocess.run("df -h /content | tail -1; free -g | sed -n 2p", shell=True)

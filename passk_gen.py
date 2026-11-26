@@ -20,6 +20,10 @@ Generalised mode (new-model probe, newmodel_eval.py): --jobs JOBS.json replaces 
   * passes > 1 splits k into `passes` generate() calls of k/passes samples (seed = pass index); a pass that
     does not fit before --deadline-epoch (minus --reserve-min) is skipped and the row keeps the passes done.
   * a job whose est_min does not fit before the deadline is skipped ({label}.skipped.json).
+  * a thinking-on job with "autofix" ({pilot_tasks, threshold, max_new_fix, k_fix, pilot_est_min}) first runs a
+    pilot (1 sample x pilot_tasks tasks at the planned cap). Pilot truncation (finish=length or </think> unclosed)
+    above threshold -> the group runs at max_new_fix with k_fix samples (AUTOFIX line); a row still above
+    threshold afterwards is flagged lower_bound (TRUNCATION-BOUND line). Each pass prints a `[gen] TRUNC` line.
 --llm-kw is a JSON dict of extra vllm.LLM kwargs (e.g. {"language_model_only": true}).
 """
 from __future__ import annotations
@@ -116,19 +120,64 @@ def main() -> int:
     return 0
 
 
-def _fake_samples(t, k, thinking, salt=0):
-    """--dry stand-ins: reference / negative patches; thinking on also yields closed and unclosed reasoning."""
+def _fake_samples(t, k, thinking, salt=0, max_new=4096):
+    """--dry stand-ins: reference / negative patches; thinking on also yields closed and unclosed reasoning.
+    NEWMODEL_DRY_TRUNC (dry only) forces thinking-on truncation so the AUTOFIX path is exercised:
+      unset    -> 1 in 5 thinking samples unclosed (below the autofix threshold)
+      fixable  -> 4 in 5 unclosed while max_new < 8192, 1 in 10 at 8192 (autofix should fix it)
+      always   -> 4 in 5 unclosed at every cap (autofix applied, row flagged TRUNCATION-BOUND)"""
+    mode = os.environ.get("NEWMODEL_DRY_TRUNC", "")
     pool = [t["reference_patch"]] + (t.get("negative_patches") or [])
     out = []
     for j in range(k):
         body = f"Reasoning: dry.\n```sql\n{pool[(j + salt) % len(pool)]}\n```"
+        x = j + salt
+        if mode == "always" or (mode == "fixable" and max_new < 8192):
+            unclosed = x % 5 != 0
+        elif mode == "fixable":
+            unclosed = x % 10 == 9
+        else:
+            unclosed = x % 5 == 4
         if thinking:
-            raw = f"dry reasoning {j}\n</think>\n\n{body}" if (j + salt) % 3 != 2 else f"dry reasoning {j} never closed"
+            raw = f"dry reasoning {j} never closed" if unclosed else f"dry reasoning {j}\n</think>\n\n{body}"
         else:
             raw = body
-        out.append({"raw": raw, "gen_tokens": len(raw) // 4,
+        out.append({"raw": raw, "gen_tokens": max_new if (thinking and unclosed) else len(raw) // 4,
                     "finish_reason": "stop" if ("</think>" in raw or not thinking) else "length"})
     return out
+
+
+def _unclosed(s):
+    return not split_reasoning(s.get("raw", s.get("text", "")), True)[2]
+
+
+def trunc_stats(ss, thinking):
+    """ss: samples (raw/text, finish_reason, gen_tokens) -> length / think-unclosed / union counts and rates."""
+    n = len(ss) or 1
+    length = sum(s["finish_reason"] == "length" for s in ss)
+    unclosed = sum(_unclosed(s) for s in ss) if thinking else 0
+    union = sum(s["finish_reason"] == "length" or (thinking and _unclosed(s)) for s in ss)
+    toks = sorted(s["gen_tokens"] for s in ss) or [0]
+    return {"n": len(ss), "length": length, "unclosed": unclosed, "union": union,
+            "length_rate": round(length / n, 4), "unclosed_rate": round(unclosed / n, 4),
+            "trunc_rate": round(union / n, 4), "median_tokens": toks[len(toks) // 2],
+            "p90_tokens": toks[min(len(toks) - 1, int(0.9 * len(toks)))]}
+
+
+def trunc_line(tag, st, thinking):
+    t = f"finish=length {st['length']}/{st['n']} ({100 * st['length_rate']:.0f}%)"
+    if thinking:
+        t += f", think-unclosed {st['unclosed']}/{st['n']} ({100 * st['unclosed_rate']:.0f}%)"
+    return f"[gen] TRUNC {tag}: {t}, median gen_tokens {st['median_tokens']}, p90 {st['p90_tokens']}"
+
+
+def max_prompt(tok, plugin, gjobs, suites, dry):
+    """Longest rendered thinking-on prompt (tokens) over the group's suites (dry: 1,500 ~ the CPU-check maximum)."""
+    if dry or tok is None:
+        return 1500
+    return max(len(tok.apply_chat_template(plugin.build_messages(t), tokenize=True, add_generation_prompt=True,
+                                           enable_thinking=True))
+               for j in gjobs for t in suites[j["tasks"]])
 
 
 def run_jobs(a) -> int:
@@ -175,6 +224,68 @@ def run_jobs(a) -> int:
         else:
             groups.append((key, [j]))
     for (thinking, k, max_new, passes), gjobs in groups:
+        k0, max_new0 = k, max_new
+        autofix = {"status": "not applicable (thinking off)"} if not thinking else {"status": "not configured"}
+        lower_bound, lb_reason = False, ""
+        af = next((j.get("autofix") for j in gjobs if j.get("autofix")), None) if thinking else None
+        if af:
+            # pilot: 1 sample x ~12 tasks spread over the group's suites, at the planned cap, before the real job
+            pflat = [t for j in gjobs for t in suites[j["tasks"]]]
+            stride = max(1, len(pflat) // af["pilot_tasks"])
+            ptasks = pflat[::stride][:af["pilot_tasks"]]
+            glabels = [j["label"] for j in gjobs]
+            if not fits(af["pilot_est_min"] + min(j["est_min"] for j in gjobs),
+                        min(j.get("reserve_min", a.reserve_min) for j in gjobs)):
+                autofix = {"status": "pilot skipped (no time)"}
+                print(f"[gen] AUTOFIX {glabels}: pilot skipped (no time before the deadline); cap stays {max_new}",
+                      flush=True)
+            else:
+                t0 = time.time()
+                if a.dry:
+                    pss = [x for i, t in enumerate(ptasks) for x in _fake_samples(t, 1, True, salt=i, max_new=max_new)]
+                else:
+                    pprompts = [tok.apply_chat_template(plugin.build_messages(t), tokenize=False,
+                                                        add_generation_prompt=True, enable_thinking=True)
+                                for t in ptasks]
+                    pouts = llm.generate(pprompts, SamplingParams(n=1, temperature=0.7, top_p=0.95,
+                                                                  max_tokens=max_new, seed=1000))
+                    pss = [{"raw": c.text, "gen_tokens": len(c.token_ids), "finish_reason": c.finish_reason}
+                           for o in pouts for c in o.outputs]
+                pst = trunc_stats(pss, True)
+                pwall = time.time() - t0
+                print(trunc_line(f"{glabels} PILOT ({len(ptasks)} tasks x 1, cap {max_new})", pst, True)
+                      + f", {pwall:.0f}s", flush=True)
+                autofix = {"pilot": pst, "pilot_tasks": len(ptasks), "pilot_cap": max_new,
+                           "pilot_wall_s": round(pwall, 1), "threshold": af["threshold"]}
+                if pst["trunc_rate"] <= af["threshold"]:
+                    autofix["status"] = (f"not needed (pilot {100 * pst['trunc_rate']:.0f}% <= "
+                                         f"{100 * af['threshold']:.0f}%)")
+                    print(f"[gen] AUTOFIX {glabels}: not needed; cap stays {max_new}, k {k}", flush=True)
+                else:
+                    need_len = max_prompt(tok, plugin, gjobs, suites, a.dry) + af["max_new_fix"]
+                    applied = None
+                    if need_len > a.max_model_len:
+                        autofix["status"] = f"needed but max_model_len {a.max_model_len} < {need_len}"
+                    else:
+                        for kf, scale in ((af["k_fix"], af.get("est_scale_kfix", 1.3)), (1, 0.8)):
+                            if all(fits(j["est_min"] * scale, j.get("reserve_min")) for j in gjobs):
+                                applied = (kf, scale)
+                                break
+                        if applied is None:
+                            autofix["status"] = "needed but no time for the larger cap"
+                    if applied:
+                        kf, scale = applied
+                        max_new, k, passes = af["max_new_fix"], kf, min(passes, kf)
+                        for j in gjobs:
+                            j["est_min"] = round(j["est_min"] * scale, 2)
+                        autofix["status"] = f"APPLIED: cap {max_new0}->{max_new}, k {k0}->{k}, passes {passes}"
+                        print(f"[gen] AUTOFIX {glabels}: pilot {100 * pst['trunc_rate']:.0f}% truncated at cap "
+                              f"{max_new0} > {100 * af['threshold']:.0f}%; cap -> {max_new}, k {k0} -> {k}, "
+                              f"passes {passes}", flush=True)
+                    else:
+                        lower_bound = True
+                        lb_reason = f"pilot {100 * pst['trunc_rate']:.0f}% truncated; {autofix['status']}"
+                        print(f"[gen] AUTOFIX {glabels}: {autofix['status']}; row will be a LOWER BOUND", flush=True)
         todo = []
         for j in gjobs:
             if fits(j["est_min"], j.get("reserve_min")):
@@ -210,7 +321,7 @@ def run_jobs(a) -> int:
             t0 = time.time()
             if a.dry:
                 for i, (_, t) in enumerate(flat):
-                    samples[i] += _fake_samples(t, per, thinking, salt=pi)
+                    samples[i] += _fake_samples(t, per, thinking, salt=pi + i, max_new=max_new)
             else:
                 sp = SamplingParams(n=per, temperature=0.7, top_p=0.95, max_tokens=max_new, seed=pi)
                 outs = llm.generate(prompts, sp)
@@ -221,6 +332,8 @@ def run_jobs(a) -> int:
             pass_walls.append(time.time() - t0)
             print(f"[gen] pass {pi + 1}/{passes} {labels}: {per * len(flat)} samples in {pass_walls[-1]:.0f}s",
                   flush=True)
+            print(trunc_line(f"{labels} pass {pi + 1}/{passes} (cap {max_new})",
+                             trunc_stats([x for sl in samples for x in sl[-per:]], thinking), thinking), flush=True)
         for s_list in samples:
             for s in s_list:
                 reasoning, answer, closed = split_reasoning(s["raw"], thinking)
@@ -231,6 +344,13 @@ def run_jobs(a) -> int:
         k_done = len(pass_walls) * per
         for j in todo:
             idx = [i for i, (jj, _) in enumerate(flat) if jj is j]
+            jst = trunc_stats([x for i in idx for x in samples[i]], thinking)
+            j_lb, j_reason = lower_bound, lb_reason
+            if thinking and jst["trunc_rate"] > (af or {}).get("threshold", 0.30):
+                j_lb = True
+                j_reason = f"{100 * jst['trunc_rate']:.0f}% of samples truncated at cap {max_new}"
+                print(f"[gen] TRUNCATION-BOUND {j['label']}: {j_reason}; pass@k is a LOWER BOUND", flush=True)
+            print(trunc_line(f"{j['label']} FINAL (cap {max_new}, k {k})", jst, thinking), flush=True)
             with open(os.path.join(a.out, f"{j['label']}.gen.jsonl"), "w", encoding="utf-8") as f:
                 for i in idx:
                     f.write(json.dumps({"task_id": flat[i][1]["id"], "prompt_tokens": prompt_tokens[i],
@@ -242,6 +362,8 @@ def run_jobs(a) -> int:
                        "gen_wall_s": round(wall, 1), "gen_wall_shared_with": labels,
                        "engine_load_s": round(load_s, 1), "n_samples": n, "versions": versions,
                        "max_model_len": a.max_model_len, "gpu_util": a.gpu_util,
+                       "max_new_tokens_planned": max_new0, "k_planned": k0, "autofix": autofix,
+                       "trunc": jst, "lower_bound": j_lb, "lower_bound_reason": j_reason,
                        "decoding": f"n={k_done} T=0.7 top_p=0.95 thinking={'on' if thinking else 'off'} "
                                    f"max_new_tokens={max_new} seed=pass index ({len(pass_walls)} pass(es))"},
                       open(os.path.join(a.out, f"{j['label']}.gen.done"), "w"))
