@@ -178,6 +178,7 @@ def run_phase(phase: str, run: str) -> None:
     os.environ["PYTHONUNBUFFERED"] = "1"
     os.environ.setdefault("UNSLOTH_VLLM_STANDBY", "1")
     os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+    os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
     p(f"phase={phase} run={run} budget={budget} min model={model} quant={quant} cpus={os.cpu_count()}")
     py = "python -u"
     if phase == "selftest":  # CPU-only check of the detached launch/status/collect plumbing
@@ -189,6 +190,13 @@ def run_phase(phase: str, run: str) -> None:
     if phase == "newmodel_passk" and not DRY:   # weights download in the background during the pip install
         subprocess.Popen([sys.executable, "-u", "newmodel_prefetch.py", "Qwen/Qwen3.5-9B",
                           "ibm-granite/granite-4.2-8b-fp8"], stdout=open(os.path.join(out, "prefetch.log"), "a"),
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=WORK)
+    if phase in ("qwen35_fit", "qwen35_sft", "qwen35_drl") and not DRY:   # prefetch Qwen3.5-9B weights during apt/pip install
+        subprocess.Popen([sys.executable, "-u", "newmodel_prefetch.py",
+                          os.environ.get("QWEN35DRL_MODEL",
+                                         os.environ.get("QWEN35SFT_MODEL",
+                                                        os.environ.get("QWEN35FIT_MODEL", "Qwen/Qwen3.5-9B")))],
+                         stdout=open(os.path.join(out, "prefetch.log"), "a"),
                          stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=WORK)
     install()
     left = lambda reserve: max(5.0, budget - (time.time() - t_start) / 60 - reserve)  # noqa: E731
@@ -290,6 +298,31 @@ def run_phase(phase: str, run: str) -> None:
         dl = float(os.environ.get("NEWMODEL_DEADLINE_MIN", "38"))
         step(out, "newmodel_eval", f"{py} newmodel_eval.py --deadline-min {dl:.1f} --out {out}/eval"
                                    + (" --dry" if DRY else ""))
+    elif phase == "qwen35_fit":       # short L4 memory & speed feasibility probe for Qwen3.5-9B SFT + GRPO
+        os.environ["QWEN35FIT_T0"] = str(t_start)
+        dl = float(os.environ.get("QWEN35FIT_DEADLINE_MIN", "18"))
+        step(out, "qwen35_fit", f"{py} qwen35_fit_probe.py --deadline-min {dl:.1f} --out {out}/probe"
+                                + (" --dry" if DRY else ""))
+    elif phase == "qwen35_sft":       # Qwen3.5-9B bf16 LoRA SFT-full + half-epoch overfit monitor + multi-epoch eval
+        os.environ["QWEN35SFT_T0"] = str(t_start)
+        sft_cap = float(os.environ.get("QWEN35SFT_TRAIN_MIN", "44"))
+        eval_dl = float(os.environ.get("QWEN35SFT_EVAL_DEADLINE_MIN", "64"))
+        dry = " --dry" if DRY else ""
+        step(out, "sft", f"{py} qwen35_sft.py --out {out} --wall-clock-min {sft_cap:.1f}{dry}")
+        if not DRY:
+            step(out, "bf16", f"{py} -c \"import glob, subprocess, sys; "
+                              f"ds=[d for d in sorted(glob.glob('{out}/ckpts/*')) if glob.glob(d+'/adapter_model.safetensors')]; "
+                              f"sys.exit(subprocess.call([sys.executable, 'scripts/lora_bf16.py'] + ds) if ds else 0)\"")
+        step(out, "eval", f"{py} qwen35_sft_eval.py --ckpts-dir {out}/ckpts --overfit {out}/overfit_summary.json "
+                          f"--out {out}/eval --deadline-min {eval_dl:.1f}{dry}")
+    elif phase == "qwen35_drl":       # Gated Decoupled Iterative DPO+RPO on Qwen3.5-9B (from ep1, base KL anchor)
+        os.environ["QWEN35DRL_T0"] = str(t_start)
+        ad = f"{ROOT_DIR}/adapters/ep1"
+        wait_file(out, f"{ad}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "15")))
+        dl = float(os.environ.get("QWEN35DRL_DEADLINE_MIN", "76"))
+        pre = f" --preseeded-r1 {ROOT_DIR}/adapters/r1_pre" if os.path.exists(f"{ROOT_DIR}/adapters/r1_pre/pairs.jsonl") else ""
+        dry = " --dry" if DRY else ""
+        step(out, "drl", f"{py} qwen35_drl_driver.py --init-adapter {ad} --out {out} --deadline-min {dl:.1f}{pre}{dry}")
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")

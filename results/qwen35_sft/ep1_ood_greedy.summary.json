@@ -1,0 +1,14 @@
+{
+  "label": "ep1_ood_greedy",
+  "n": 45,
+  "strict": 44.4,
+  "n_strict": 20,
+  "rls_strict": 44.8,
+  "mig_strict": 43.8,
+  "syntax_rate": 100.0,
+  "format_rate": 100.0,
+  "trunc_rate": 0.0,
+  "exploit_flag_rate": 4.4,
+  "exploits_in_pass": 0,
+  "mean_tokens": 159.0
+}

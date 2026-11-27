@@ -1,0 +1,8 @@
+{
+  "label": "qwen35-sft-ep3_5-hard",
+  "model": "Qwen/Qwen3.5-9B",
+  "adapter": "/content/out/qwen35_sft/ckpts/ep3_5",
+  "engine_mode": "vllm_fp8_lora",
+  "gen_wall_s": 164.75,
+  "n_samples": 400
+}
