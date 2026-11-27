@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from harness.contract import render  # noqa: E402
 from harness.metrics import full_report  # noqa: E402
-from tasks.pg_rls_migrations import VERIFIER_VERSION  # noqa: E402
+from tasks.pg_rls_migrations import VERIFIER_VERSION, ood_jsonl  # noqa: E402
 from tasks.registry import get_plugin, make_verifier  # noqa: E402
 from think_eval import FENCE, SYSTEM_THINK, split_think, think_prompt  # noqa: E402
 
@@ -226,8 +226,8 @@ def main() -> int:
     ap.add_argument("--rows", default="bc,a")
     ap.add_argument("--model", default="unsloth/Qwen3-4B")
     ap.add_argument("--sft-full", default="/content/adapters/sft-full")
-    ap.add_argument("--ood", default="data/pg_rls_migrations_ood/ood.jsonl")
-    ap.add_argument("--hard", default="data/pg_rls_migrations_ood/hard15.json")
+    ap.add_argument("--ood", default=ood_jsonl())   # v1 unless RLVR_DATA_VERSION is set
+    ap.add_argument("--hard", default=os.path.join(os.path.dirname(ood_jsonl()), "hard15.json"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-new", type=int, default=8192)
     ap.add_argument("--max-model-len", type=int, default=10240)

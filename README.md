@@ -101,6 +101,9 @@ identical under both versions for every row, and v2 changes only one task's seco
     unless `--overwrite-frozen` is given.
   - **0 headline changes; 764/764 strict passes re-verified.** Every committed RLS strict pass still passes
     under the gating check.
+  - **Data v1.1** (`data/pg_rls_migrations_v1.1/`, `data/pg_rls_migrations_ood_v1.1/`) carries the clarified
+    sentence. The tasks are otherwise identical. Select it with `RLVR_DATA_VERSION=v1.1`; v1 stays the default.
+    See `DATA_VERSIONS.md`.
 - **Known migration false positives**, found while authoring the OOD suite (no reference depends on them):
   - A combined proof `CHECK (a IS NOT NULL AND b IS NOT NULL)` lets PostgreSQL skip the NOT NULL scan, but
     the verifier only accepts one exact single-column proof per column.

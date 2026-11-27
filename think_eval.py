@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from harness.contract import render  # noqa: E402
 from harness.metrics import full_report, table_row  # noqa: E402
-from tasks.pg_rls_migrations import VERIFIER_VERSION  # noqa: E402
+from tasks.pg_rls_migrations import VERIFIER_VERSION, ood_jsonl  # noqa: E402
 from tasks.registry import get_plugin, make_verifier  # noqa: E402
 
 SYSTEM_THINK = (
@@ -59,7 +59,7 @@ def split_think(text: str) -> tuple[str, str, bool]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="unsloth/Qwen3-4B")
-    ap.add_argument("--ood", default="data/pg_rls_migrations_ood/ood.jsonl")
+    ap.add_argument("--ood", default=ood_jsonl())   # v1 unless RLVR_DATA_VERSION is set
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-new-tokens", type=int, default=2048)
     ap.add_argument("--max-model-len", type=int, default=6144)

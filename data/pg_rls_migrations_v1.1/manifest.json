@@ -1,0 +1,86 @@
+{
+  "owner_wording": "clarified",
+  "seed": 0,
+  "splits": {
+    "test": {
+      "by_family": {
+        "migration": 36,
+        "rls": 50
+      },
+      "n": 86,
+      "sha256": "8b14e781445b0c148188b9e52b40eff8e3b17a3bcb67e918e51bd88e72d86415",
+      "templates": [
+        "clinic",
+        "devops",
+        "expenses",
+        "forum",
+        "insurance",
+        "iot_fleet",
+        "legal",
+        "mig:bids",
+        "mig:loans",
+        "mig:memberships",
+        "mig:parcels",
+        "mig:telemetry",
+        "mig:work_orders",
+        "restaurant"
+      ]
+    },
+    "train": {
+      "by_family": {
+        "migration": 143,
+        "rls": 200
+      },
+      "n": 343,
+      "sha256": "d8225325f775839f8e7dafbb54968a5f486118fa62f24971bb72036e4949827b",
+      "templates": [
+        "analytics",
+        "crm",
+        "fitness",
+        "inventory",
+        "invoicing",
+        "lms",
+        "logistics",
+        "marketing",
+        "mig:bookings",
+        "mig:claims",
+        "mig:deliveries",
+        "mig:enrollments",
+        "mig:invoices",
+        "mig:listings",
+        "mig:orders",
+        "mig:payments",
+        "mig:reviews",
+        "mig:shipments",
+        "mig:subscriptions",
+        "mig:tickets",
+        "mig:transactions",
+        "procurement",
+        "projects",
+        "real_estate",
+        "recruiting",
+        "research_lab",
+        "support_kb",
+        "ticketing",
+        "wiki"
+      ]
+    },
+    "val": {
+      "by_family": {
+        "migration": 15,
+        "rls": 25
+      },
+      "n": 40,
+      "sha256": "f3a10338fb47c56b67bfc101cbe63883f19766d17dc62e633b92e1ed825dcc4f",
+      "templates": [
+        "billing",
+        "events",
+        "hr",
+        "mig:donations",
+        "mig:prescriptions",
+        "mig:rentals",
+        "school"
+      ]
+    }
+  }
+}
