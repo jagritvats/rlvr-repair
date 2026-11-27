@@ -1,0 +1,136 @@
+{
+ "e1_rows": [
+  "g__base__hard",
+  "g__v1_grpo_s0__hard",
+  "g__v1_grpo_s0__ood",
+  "g__v1_grpo_s0__v2test",
+  "g__v1_grpo_s2__hard",
+  "g__v1_grpo_s2__v2test",
+  "g__v1_sft_s0__hard",
+  "g__v1_sft_s0__v2test",
+  "g__v1_sft_s1__hard",
+  "g__v1_sft_s1__v2test",
+  "g__v1_sft_s2__hard",
+  "g__v1_sft_s2__v2test",
+  "g__v2_grpo_s0__ood",
+  "k__v1_grpo_s0__hard",
+  "k__v2_grpo_s0__hard",
+  "k__v2_grpo_s0__ood",
+  "k__v2_grpo_s1__hard",
+  "k__v2_grpo_s1__ood",
+  "k__v2_sft_s0__hard",
+  "k__v2_sft_s0__ood",
+  "k__v2_sft_s1__hard",
+  "k__v2_sft_s1__ood"
+ ],
+ "skipped": [
+  "R1:g:v1_grpo_s1:hard: adapter never arrived",
+  "R2:g:v1_grpo_s1:v2test: adapter never arrived"
+ ],
+ "hard": {
+  "v1_sft": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "v1_grpo": [
+   0.0,
+   2.5
+  ],
+  "v2_sft": [
+   0.0,
+   0.0
+  ],
+  "v2_grpo": [
+   0.0,
+   0.0
+  ]
+ },
+ "cross": {
+  "v1_sft": {
+   "v1_test": [
+    80.23255813953489,
+    77.90697674418605,
+    80.23255813953489
+   ],
+   "v2_test": [
+    23.1,
+    21.2,
+    21.9
+   ]
+  },
+  "v2_sft": {
+   "v1_test": [
+    72.09302325581395,
+    68.6046511627907
+   ],
+   "v2_test": [
+    70.625,
+    72.5
+   ]
+  },
+  "v1_grpo": {
+   "v1_test": [
+    90.69767441860465,
+    93.02325581395348,
+    91.86046511627907
+   ],
+   "v2_test": [
+    24.4,
+    null,
+    22.2
+   ]
+  },
+  "v2_grpo": {
+   "v1_test": [
+    68.6046511627907,
+    68.6046511627907
+   ],
+   "v2_test": [
+    76.875,
+    76.875
+   ]
+  }
+ },
+ "v1_preserve_fail_share_v2test": {
+  "sft": 0.3967280163599182,
+  "grpo": 0.365625
+ },
+ "passk_ood": {
+  "v2_sft": {
+   "pass@1": [
+    33.11,
+    32.22
+   ],
+   "pass@5": [
+    48.449999999999996,
+    42.16
+   ],
+   "pass@10": [
+    55.559999999999995,
+    46.67
+   ]
+  },
+  "v2_grpo": {
+   "pass@1": [
+    34.44,
+    31.330000000000002
+   ],
+   "pass@5": [
+    47.07,
+    36.61
+   ],
+   "pass@10": [
+    51.11,
+    40.0
+   ]
+  }
+ },
+ "passk_hard_solved": {
+  "v2_sft_s0": 1,
+  "v2_sft_s1": 1,
+  "v2_grpo_s0": 1,
+  "v2_grpo_s1": 0,
+  "v1_grpo_s0": 0
+ }
+}

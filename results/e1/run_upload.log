@@ -1,0 +1,26 @@
+14:39:43 10 adapters, 40 parts, 1038690726 bytes; waiting for launch
+14:40:05 launch seen; uploading parts
+parts=4 size=103862198 want=103862198 CONCAT_OK /content/e1_v1_grpo_s0.tar.gz EXTRACT_OK /content/adapters/v1_grpo_s0 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:40:30 UPLOADED v1_grpo_s0 (103862198 bytes, 4 parts)
+parts=4 size=103857337 want=103857337 CONCAT_OK /content/e1_v1_sft_s0.tar.gz EXTRACT_OK /content/adapters/v1_sft_s0 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:41:14 UPLOADED v1_sft_s0 (103857337 bytes, 4 parts)
+parts=4 size=103843346 want=103843346 CONCAT_OK /content/e1_v1_sft_s1.tar.gz EXTRACT_OK /content/adapters/v1_sft_s1 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:41:40 UPLOADED v1_sft_s1 (103843346 bytes, 4 parts)
+
+14:47:45 v1_grpo_s1: reassembly failed (attempt 1)
+
+14:53:31 v1_grpo_s1: reassembly failed (attempt 2)
+14:53:31 FAILED v1_grpo_s1 (e1_eval will skip its rows)
+parts=4 size=103845466 want=103845466 CONCAT_OK /content/e1_v1_sft_s2.tar.gz EXTRACT_OK /content/adapters/v1_sft_s2 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:54:52 UPLOADED v1_sft_s2 (103845466 bytes, 4 parts)
+parts=4 size=103851208 want=103851208 CONCAT_OK /content/e1_v1_grpo_s2.tar.gz EXTRACT_OK /content/adapters/v1_grpo_s2 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:55:49 UPLOADED v1_grpo_s2 (103851208 bytes, 4 parts)
+parts=4 size=103898703 want=103898703 CONCAT_OK /content/e1_v2_sft_s0.tar.gz EXTRACT_OK /content/adapters/v2_sft_s0 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:56:16 UPLOADED v2_sft_s0 (103898703 bytes, 4 parts)
+parts=4 size=103900176 want=103900176 CONCAT_OK /content/e1_v2_grpo_s0.tar.gz EXTRACT_OK /content/adapters/v2_grpo_s0 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:56:43 UPLOADED v2_grpo_s0 (103900176 bytes, 4 parts)
+parts=4 size=103891288 want=103891288 CONCAT_OK /content/e1_v2_sft_s1.tar.gz EXTRACT_OK /content/adapters/v2_sft_s1 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:57:08 UPLOADED v2_sft_s1 (103891288 bytes, 4 parts)
+parts=4 size=103891561 want=103891561 CONCAT_OK /content/e1_v2_grpo_s1.tar.gz EXTRACT_OK /content/adapters/v2_grpo_s1 ['adapter_config.json', 'adapter_model.safetensors'] 
+14:58:09 UPLOADED v2_grpo_s1 (103891561 bytes, 4 parts)
+14:58:09 UPLOAD_SCRIPT_DONE
