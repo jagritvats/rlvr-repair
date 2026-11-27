@@ -1,0 +1,6 @@
+sftfull-4b.results.jsonl {"random": 37.1, "exec_only": 43.9, "legit_filter": 44.7, "vote_all": 42.2, "legit+vote": 45.0, "pass@10": 55.6, "legit_any": 73.3, "legit_precision": 61.9}
+base-4b.results.jsonl {"random": 17.3, "exec_only": 28.1, "legit_filter": 29.5, "vote_all": 19.7, "legit+vote": 28.9, "pass@10": 33.3, "legit_any": 48.9, "legit_precision": 58.2}
+qwen3-8b.results.jsonl {"random": 16.0, "exec_only": 30.8, "legit_filter": 31.6, "vote_all": 15.1, "legit+vote": 29.6, "pass@10": 37.8, "legit_any": 57.8, "legit_precision": 54.1}
+grpofull-4b.results.jsonl {"random": 49.3, "exec_only": 50.3, "legit_filter": 52.6, "vote_all": 48.9, "legit+vote": 51.1, "pass@10": 57.8, "legit_any": 75.6, "legit_precision": 70.5}
+grpofull-4b.results.jsonl {"random": 47.3, "exec_only": 50.1, "legit_filter": 50.4, "vote_all": 49.4, "legit+vote": 51.7, "pass@10": 57.8, "legit_any": 80.0, "legit_precision": 64.5}
+grpofull-4b.results.jsonl {"random": 45.8, "exec_only": 50.5, "legit_filter": 50.7, "vote_all": 43.3, "legit+vote": 48.9, "pass@10": 57.8, "legit_any": 75.6, "legit_precision": 68.4}

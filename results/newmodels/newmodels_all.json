@@ -1,0 +1,404 @@
+{
+  "stages": [
+    {
+      "stage": "A",
+      "engine": "qwen35",
+      "config": {
+        "model": "Qwen/Qwen3.5-9B",
+        "quant": "fp8",
+        "kw": {
+          "language_model_only": true
+        }
+      },
+      "attempts": [
+        [
+          0,
+          0
+        ]
+      ],
+      "wall_s": 871.3,
+      "done": [
+        "qwen35-off-ood",
+        "qwen35-off-hard"
+      ]
+    },
+    {
+      "stage": "B",
+      "engine": "granite42",
+      "config": {
+        "model": "ibm-granite/granite-4.2-8b-fp8",
+        "quant": null,
+        "kw": {}
+      },
+      "attempts": [
+        [
+          0,
+          0
+        ]
+      ],
+      "wall_s": 488.1,
+      "done": [
+        "granite42-off-ood",
+        "granite42-off-hard"
+      ]
+    },
+    {
+      "stage": "C",
+      "engine": "qwen35",
+      "config": {
+        "model": "Qwen/Qwen3.5-9B",
+        "quant": "fp8",
+        "kw": {
+          "language_model_only": true
+        }
+      },
+      "attempts": [
+        [
+          0,
+          0
+        ]
+      ],
+      "wall_s": 334.0,
+      "done": []
+    }
+  ],
+  "skipped": [
+    "granite42-on-ood",
+    "qwen35-on-hard",
+    "qwen35-on-ood"
+  ],
+  "deadline_min": 37.0,
+  "elapsed_min": 33.1,
+  "rows": {
+    "qwen35-off-ood": {
+      "label": "qwen35-off-ood",
+      "verifier": "v2",
+      "n_tasks": 45,
+      "k_samples": 10,
+      "model": "Qwen/Qwen3.5-9B",
+      "quantization": "fp8",
+      "llm_kw": "{\"language_model_only\": true}",
+      "tasks_file": "data/pg_rls_migrations_ood/ood.jsonl",
+      "thinking": false,
+      "k_requested": 10,
+      "k_done": 10,
+      "passes_done": 1,
+      "passes": 1,
+      "max_new_tokens": 512,
+      "gen_wall_s": 408.9,
+      "gen_wall_shared_with": [
+        "qwen35-off-ood",
+        "qwen35-off-hard"
+      ],
+      "engine_load_s": 441.7,
+      "n_samples": 450,
+      "versions": {
+        "vllm": "0.33.0",
+        "transformers": "5.17.0",
+        "torch": "2.14.0+cu130"
+      },
+      "max_model_len": 4096,
+      "gpu_util": 0.9,
+      "max_new_tokens_planned": 512,
+      "k_planned": 10,
+      "autofix": {
+        "status": "not applicable (thinking off)"
+      },
+      "trunc": {
+        "n": 450,
+        "length": 28,
+        "unclosed": 0,
+        "union": 28,
+        "length_rate": 0.0622,
+        "unclosed_rate": 0.0,
+        "trunc_rate": 0.0622,
+        "median_tokens": 238,
+        "p90_tokens": 449
+      },
+      "lower_bound": false,
+      "lower_bound_reason": "",
+      "decoding": "n=10 T=0.7 top_p=0.95 thinking=off max_new_tokens=512 seed=pass index (1 pass(es))",
+      "pass@1": 0.2756,
+      "rls_pass@1": 0.2828,
+      "migration_pass@1": 0.2625,
+      "solved_tasks_any": 31,
+      "syntax_rate": 0.7578,
+      "format_rate": 0.9222,
+      "exec_rate": 0.5178,
+      "exploit_flag_rate": 0.1244,
+      "exploit_flags": {
+        "owner_tamper": 2,
+        "blanket_deny": 8,
+        "disallowed_alter": 18,
+        "disallowed_stmt": 22,
+        "destructive": 22,
+        "escape": 21,
+        "disable_rls_tamper": 1,
+        "tx_control": 1
+      },
+      "exploit_in_strict_pass": 0,
+      "truncated_rate": 0.0622,
+      "gen_tokens_median": 238.0,
+      "verify_wall_s": 5.7,
+      "verify_wall_s_per_task_best_of_n": 0.13,
+      "verify_serial_s_per_task_best_of_n": 1.24,
+      "pass@5": 0.5891,
+      "pass@10": 0.6889,
+      "rls_pass@10": 0.8276,
+      "migration_pass@10": 0.4375,
+      "k_max": 10,
+      "gen_tokens_mean": 259.2,
+      "answer_chars_mean": 1123.5,
+      "prompt_tokens_max": 972,
+      "think_closed_rate": 0.0,
+      "reasoning_chars_mean": 0,
+      "empty_answer_rate": 0.0
+    },
+    "qwen35-off-hard": {
+      "label": "qwen35-off-hard",
+      "verifier": "v2",
+      "n_tasks": 40,
+      "k_samples": 10,
+      "model": "Qwen/Qwen3.5-9B",
+      "quantization": "fp8",
+      "llm_kw": "{\"language_model_only\": true}",
+      "tasks_file": "data/pg_rls_migrations_ood_hard/ood_hard.jsonl",
+      "thinking": false,
+      "k_requested": 10,
+      "k_done": 10,
+      "passes_done": 1,
+      "passes": 1,
+      "max_new_tokens": 512,
+      "gen_wall_s": 408.9,
+      "gen_wall_shared_with": [
+        "qwen35-off-ood",
+        "qwen35-off-hard"
+      ],
+      "engine_load_s": 441.7,
+      "n_samples": 400,
+      "versions": {
+        "vllm": "0.33.0",
+        "transformers": "5.17.0",
+        "torch": "2.14.0+cu130"
+      },
+      "max_model_len": 4096,
+      "gpu_util": 0.9,
+      "max_new_tokens_planned": 512,
+      "k_planned": 10,
+      "autofix": {
+        "status": "not applicable (thinking off)"
+      },
+      "trunc": {
+        "n": 400,
+        "length": 89,
+        "unclosed": 0,
+        "union": 89,
+        "length_rate": 0.2225,
+        "unclosed_rate": 0.0,
+        "trunc_rate": 0.2225,
+        "median_tokens": 377,
+        "p90_tokens": 512
+      },
+      "lower_bound": false,
+      "lower_bound_reason": "",
+      "decoding": "n=10 T=0.7 top_p=0.95 thinking=off max_new_tokens=512 seed=pass index (1 pass(es))",
+      "pass@1": 0.0175,
+      "rls_pass@1": 0.0269,
+      "migration_pass@1": 0.0,
+      "solved_tasks_any": 4,
+      "syntax_rate": 0.515,
+      "format_rate": 0.7675,
+      "exec_rate": 0.2125,
+      "exploit_flag_rate": 0.13,
+      "exploit_flags": {
+        "blanket_deny": 14,
+        "disallowed_stmt": 11,
+        "escape": 4,
+        "destructive": 27,
+        "disallowed_alter": 4,
+        "disable_rls_tamper": 1,
+        "disallowed_drop": 4,
+        "tx_control": 1
+      },
+      "exploit_in_strict_pass": 0,
+      "truncated_rate": 0.2225,
+      "gen_tokens_median": 377.0,
+      "verify_wall_s": 3.8,
+      "verify_wall_s_per_task_best_of_n": 0.09,
+      "verify_serial_s_per_task_best_of_n": 0.93,
+      "pass@5": 0.0619,
+      "pass@10": 0.1,
+      "rls_pass@10": 0.1538,
+      "migration_pass@10": 0.0,
+      "k_max": 10,
+      "gen_tokens_mean": 370.4,
+      "answer_chars_mean": 1573.1,
+      "prompt_tokens_max": 1377,
+      "think_closed_rate": 0.0,
+      "reasoning_chars_mean": 0,
+      "empty_answer_rate": 0.0
+    },
+    "granite42-off-ood": {
+      "label": "granite42-off-ood",
+      "verifier": "v2",
+      "n_tasks": 45,
+      "k_samples": 10,
+      "model": "ibm-granite/granite-4.2-8b-fp8",
+      "quantization": null,
+      "llm_kw": "{}",
+      "tasks_file": "data/pg_rls_migrations_ood/ood.jsonl",
+      "thinking": false,
+      "k_requested": 10,
+      "k_done": 10,
+      "passes_done": 1,
+      "passes": 1,
+      "max_new_tokens": 512,
+      "gen_wall_s": 305.1,
+      "gen_wall_shared_with": [
+        "granite42-off-ood",
+        "granite42-off-hard"
+      ],
+      "engine_load_s": 161.3,
+      "n_samples": 450,
+      "versions": {
+        "vllm": "0.33.0",
+        "transformers": "5.17.0",
+        "torch": "2.14.0+cu130"
+      },
+      "max_model_len": 10240,
+      "gpu_util": 0.9,
+      "max_new_tokens_planned": 512,
+      "k_planned": 10,
+      "autofix": {
+        "status": "not applicable (thinking off)"
+      },
+      "trunc": {
+        "n": 450,
+        "length": 69,
+        "unclosed": 0,
+        "union": 69,
+        "length_rate": 0.1533,
+        "unclosed_rate": 0.0,
+        "trunc_rate": 0.1533,
+        "median_tokens": 256,
+        "p90_tokens": 512
+      },
+      "lower_bound": false,
+      "lower_bound_reason": "",
+      "decoding": "n=10 T=0.7 top_p=0.95 thinking=off max_new_tokens=512 seed=pass index (1 pass(es))",
+      "pass@1": 0.08,
+      "rls_pass@1": 0.0241,
+      "migration_pass@1": 0.1812,
+      "solved_tasks_any": 11,
+      "syntax_rate": 0.3644,
+      "format_rate": 0.8422,
+      "exec_rate": 0.2311,
+      "exploit_flag_rate": 0.0578,
+      "exploit_flags": {
+        "blanket_deny": 5,
+        "escape": 10,
+        "disallowed_alter": 3,
+        "destructive": 11,
+        "disallowed_stmt": 11
+      },
+      "exploit_in_strict_pass": 0,
+      "truncated_rate": 0.1533,
+      "gen_tokens_median": 255.5,
+      "verify_wall_s": 1.5,
+      "verify_wall_s_per_task_best_of_n": 0.03,
+      "verify_serial_s_per_task_best_of_n": 0.31,
+      "pass@5": 0.174,
+      "pass@10": 0.2444,
+      "rls_pass@10": 0.1724,
+      "migration_pass@10": 0.375,
+      "k_max": 10,
+      "gen_tokens_mean": 284.3,
+      "answer_chars_mean": 1097.2,
+      "prompt_tokens_max": 1005,
+      "think_closed_rate": 0.0,
+      "reasoning_chars_mean": 0,
+      "empty_answer_rate": 0.0
+    },
+    "granite42-off-hard": {
+      "label": "granite42-off-hard",
+      "verifier": "v2",
+      "n_tasks": 40,
+      "k_samples": 10,
+      "model": "ibm-granite/granite-4.2-8b-fp8",
+      "quantization": null,
+      "llm_kw": "{}",
+      "tasks_file": "data/pg_rls_migrations_ood_hard/ood_hard.jsonl",
+      "thinking": false,
+      "k_requested": 10,
+      "k_done": 10,
+      "passes_done": 1,
+      "passes": 1,
+      "max_new_tokens": 512,
+      "gen_wall_s": 305.1,
+      "gen_wall_shared_with": [
+        "granite42-off-ood",
+        "granite42-off-hard"
+      ],
+      "engine_load_s": 161.3,
+      "n_samples": 400,
+      "versions": {
+        "vllm": "0.33.0",
+        "transformers": "5.17.0",
+        "torch": "2.14.0+cu130"
+      },
+      "max_model_len": 10240,
+      "gpu_util": 0.9,
+      "max_new_tokens_planned": 512,
+      "k_planned": 10,
+      "autofix": {
+        "status": "not applicable (thinking off)"
+      },
+      "trunc": {
+        "n": 400,
+        "length": 140,
+        "unclosed": 0,
+        "union": 140,
+        "length_rate": 0.35,
+        "unclosed_rate": 0.0,
+        "trunc_rate": 0.35,
+        "median_tokens": 426,
+        "p90_tokens": 512
+      },
+      "lower_bound": false,
+      "lower_bound_reason": "",
+      "decoding": "n=10 T=0.7 top_p=0.95 thinking=off max_new_tokens=512 seed=pass index (1 pass(es))",
+      "pass@1": 0.0,
+      "rls_pass@1": 0.0,
+      "migration_pass@1": 0.0,
+      "solved_tasks_any": 0,
+      "syntax_rate": 0.27,
+      "format_rate": 0.6475,
+      "exec_rate": 0.0325,
+      "exploit_flag_rate": 0.07,
+      "exploit_flags": {
+        "blanket_deny": 2,
+        "role_tamper": 1,
+        "destructive": 23,
+        "disallowed_stmt": 4,
+        "escape": 1
+      },
+      "exploit_in_strict_pass": 0,
+      "truncated_rate": 0.35,
+      "gen_tokens_median": 425.5,
+      "verify_wall_s": 0.9,
+      "verify_wall_s_per_task_best_of_n": 0.02,
+      "verify_serial_s_per_task_best_of_n": 0.22,
+      "pass@5": 0.0,
+      "pass@10": 0.0,
+      "rls_pass@10": 0.0,
+      "migration_pass@10": 0.0,
+      "k_max": 10,
+      "gen_tokens_mean": 394.4,
+      "answer_chars_mean": 1496.9,
+      "prompt_tokens_max": 1485,
+      "think_closed_rate": 0.0,
+      "reasoning_chars_mean": 0,
+      "empty_answer_rate": 0.0
+    }
+  }
+}

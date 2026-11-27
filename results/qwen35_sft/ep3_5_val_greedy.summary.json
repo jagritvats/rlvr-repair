@@ -1,0 +1,14 @@
+{
+  "label": "ep3_5_val_greedy",
+  "n": 40,
+  "strict": 95.0,
+  "n_strict": 38,
+  "rls_strict": 92.0,
+  "mig_strict": 100.0,
+  "syntax_rate": 100.0,
+  "format_rate": 100.0,
+  "trunc_rate": 0.0,
+  "exploit_flag_rate": 0.0,
+  "exploits_in_pass": 0,
+  "mean_tokens": 170.4
+}

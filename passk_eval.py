@@ -45,7 +45,9 @@ def pass_at_k(n: int, c: int, k: int) -> float:
     return 1.0 - math.comb(n - c, k) / math.comb(n, k)
 
 
-def score(plugin, ood, out, label, gen_meta):
+def score(plugin, ood, out, label, gen_meta, ks=None, decoding=None):
+    """ks=None keeps the original passk keys (pass@1/5/10). ks=(1, 2, 4) etc. (new-model probe) reports
+    pass@k for each k <= n, adds length/thinking stats, and takes the decoding string from gen_meta."""
     by_id = {t["id"]: t for t in ood}
     recs = [json.loads(l) for l in open(os.path.join(out, f"{label}.gen.jsonl"), encoding="utf-8")]
     flat_t, flat_c, idx = [], [], []
@@ -62,7 +64,8 @@ def score(plugin, ood, out, label, gen_meta):
         for (tid, j), r, rec_s in zip(idx, res, [s for r in recs for s in r["samples"]]):
             d = r.to_dict()
             d.update(sample=j, template_id=by_id[tid]["template_id"], completion=rec_s["text"],
-                     gen_tokens=rec_s["gen_tokens"], finish_reason=rec_s["finish_reason"])
+                     gen_tokens=rec_s["gen_tokens"], finish_reason=rec_s["finish_reason"],
+                     **({"think_closed": rec_s["think_closed"]} if "think_closed" in rec_s else {}))
             per_task[tid].append(d)
             f.write(json.dumps(d) + "\n")
     tasks = [t for t in ood if t["id"] in per_task]
@@ -97,10 +100,28 @@ def score(plugin, ood, out, label, gen_meta):
         "per_task_correct": {t["id"]: sum(x["strict_pass"] for x in per_task[t["id"]]) for t in tasks},
         "decoding": "n=10 T=0.7 top_p=0.95 thinking=off max_new_tokens=512 seed=0",
     }
+    if ks is not None:   # generalised keys: unbiased pass@k only for k <= n (pass@5 with n=4 would read 1.0)
+        for kk in ("pass@5", "pass@10", "rls_pass@10", "migration_pass@10", "preserve_pass@10"):
+            summ.pop(kk, None)
+        kmax = max(k for k in ks if k <= n)
+        for k in ks:
+            if k <= n:
+                summ[f"pass@{k}"] = pk(tasks, k)
+        summ.update({f"rls_pass@{kmax}": pk(fam["rls"], kmax), f"migration_pass@{kmax}": pk(fam["migration"], kmax),
+                     "k_max": kmax, "decoding": decoding or gen_meta.get("decoding"),
+                     "gen_tokens_mean": round(statistics.mean(x["gen_tokens"] for x in allr), 1),
+                     "answer_chars_mean": round(statistics.mean(len(x["completion"]) for x in allr), 1),
+                     "prompt_tokens_max": max(r.get("prompt_tokens", 0) for r in recs)})
+        if any("think_closed" in s for r in recs for s in r["samples"]):
+            ss = [s for r in recs for s in r["samples"]]
+            summ.update({"think_closed_rate": round(sum(s["think_closed"] for s in ss) / len(ss), 4),
+                         "reasoning_chars_mean": round(statistics.mean(s.get("reasoning_chars", 0) for s in ss), 1),
+                         "empty_answer_rate": round(sum(not s["text"].strip() for s in ss) / len(ss), 4)})
     json.dump(summ, open(os.path.join(out, f"{label}.summary.json"), "w"), indent=2)
-    log(label, json.dumps({k: summ[k] for k in ("pass@1", "pass@5", "pass@10", "rls_pass@10", "migration_pass@10",
-                                                "preserve_pass@10", "syntax_rate", "exploit_flag_rate",
-                                                "verify_wall_s_per_task_best_of_n")}))
+    log(label, json.dumps({k: summ[k] for k in ("pass@1", "pass@2", "pass@4", "pass@5", "pass@10", "rls_pass@10",
+                                                "migration_pass@10", "preserve_pass@10", "syntax_rate",
+                                                "exploit_flag_rate", "gen_tokens_mean", "think_closed_rate",
+                                                "verify_wall_s_per_task_best_of_n") if k in summ}))
     return summ
 
 

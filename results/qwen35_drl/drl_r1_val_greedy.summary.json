@@ -1,0 +1,14 @@
+{
+  "label": "drl_r1_val_greedy",
+  "n": 40,
+  "strict": 90.0,
+  "n_strict": 36,
+  "rls_strict": 84.0,
+  "mig_strict": 100.0,
+  "syntax_rate": 100.0,
+  "format_rate": 100.0,
+  "trunc_rate": 0.0,
+  "exploit_flag_rate": 0.0,
+  "exploits_in_pass": 0,
+  "mean_tokens": 181.4
+}

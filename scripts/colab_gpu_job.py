@@ -13,6 +13,8 @@ Driven by env vars (colab exec cannot pass argv):
   RUN        = run name -> /content/out/<RUN>   (default: JOB_PHASE)
   BUDGET_MIN = total wall-clock budget for the phase (default smoke 60, full 330)
   GRPO_STEPS = GRPO max steps for full (default 400)
+  GRPOFULL_STEPS / GRPOFULL_TRAIN_MIN / GRPOFULL_LR / GRPOFULL_RESERVE_MIN / GRPOFULL_PASSK_MIN  (grpofull phase)
+  JOB_ROOT   = /content (override only for the local CPU dry-run), PHASE_DRY = 1 for that dry-run
   MODEL      = base model (default unsloth/Qwen3-4B)
   COLLECT    = light | full                (collect; light skips optimizer states)
 
@@ -32,9 +34,12 @@ import tarfile
 import threading
 import time
 
-WORK = "/content/work"
-OUT_ROOT = "/content/out"
-BUNDLE = "/content/bundle.tar.gz"
+# JOB_ROOT is only overridden for the local CPU dry-run of the phase plumbing (default: the Colab VM's /content)
+ROOT_DIR = os.environ.get("JOB_ROOT", "/content")
+WORK = f"{ROOT_DIR}/work"
+OUT_ROOT = f"{ROOT_DIR}/out"
+BUNDLE = f"{ROOT_DIR}/bundle.tar.gz"
+DRY = os.environ.get("PHASE_DRY") == "1"   # CPU dry-run: no installs, GPU steps replaced by plan-only/fake stand-ins
 
 # Version pins, resolved together with `pip install --dry-run` on a Colab VM (2026-11-25):
 #   unsloth 2026.11.11 needs torch<2.15, transformers<=5.17.0, trl<=1.15.0;
@@ -87,7 +92,10 @@ class Heartbeat:
 # VM bootstrap
 # ----------------------------------------------------------------------------
 def install() -> None:
-    marker = "/content/.rlvr_installed"
+    if DRY:
+        p("PHASE_DRY: skipping installs")
+        return
+    marker = f"{ROOT_DIR}/.rlvr_installed"
     if os.path.exists(marker):
         p("deps already installed")
         return
@@ -142,6 +150,19 @@ def step(out: str, name: str, cmd: str) -> None:
     open(mark, "w").write(str(time.time()))
 
 
+def wait_file(out: str, path: str, minutes: float) -> None:
+    """Block until `path` exists (e.g. an adapter uploaded after launch); FAILED status on timeout."""
+    t0 = time.time()
+    while not os.path.exists(path):
+        if time.time() - t0 > minutes * 60:
+            with open(os.path.join(out, "STATUS"), "w") as f:
+                f.write(f"wait FAILED: {path} missing after {minutes} min" + "\n")
+            raise SystemExit(f"{path} never arrived")
+        p(f"waiting for {path} ({time.time() - t0:.0f}s)")
+        time.sleep(15)
+    p(f"found {path} after {time.time() - t0:.0f}s")
+
+
 def run_phase(phase: str, run: str) -> None:
     t_start = time.time()
     out = os.path.join(OUT_ROOT, run)
@@ -157,6 +178,7 @@ def run_phase(phase: str, run: str) -> None:
     os.environ["PYTHONUNBUFFERED"] = "1"
     os.environ.setdefault("UNSLOTH_VLLM_STANDBY", "1")
     os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+    os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
     p(f"phase={phase} run={run} budget={budget} min model={model} quant={quant} cpus={os.cpu_count()}")
     py = "python -u"
     if phase == "selftest":  # CPU-only check of the detached launch/status/collect plumbing
@@ -165,6 +187,17 @@ def run_phase(phase: str, run: str) -> None:
         with open(os.path.join(out, "STATUS"), "w") as f:
             f.write(f"DONE in {(time.time() - t_start) / 60:.1f} min\n")
         return
+    if phase == "newmodel_passk" and not DRY:   # weights download in the background during the pip install
+        subprocess.Popen([sys.executable, "-u", "newmodel_prefetch.py", "Qwen/Qwen3.5-9B",
+                          "ibm-granite/granite-4.2-8b-fp8"], stdout=open(os.path.join(out, "prefetch.log"), "a"),
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=WORK)
+    if phase in ("qwen35_fit", "qwen35_sft", "qwen35_drl") and not DRY:   # prefetch Qwen3.5-9B weights during apt/pip install
+        subprocess.Popen([sys.executable, "-u", "newmodel_prefetch.py",
+                          os.environ.get("QWEN35DRL_MODEL",
+                                         os.environ.get("QWEN35SFT_MODEL",
+                                                        os.environ.get("QWEN35FIT_MODEL", "Qwen/Qwen3.5-9B")))],
+                         stdout=open(os.path.join(out, "prefetch.log"), "a"),
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=WORK)
     install()
     left = lambda reserve: max(5.0, budget - (time.time() - t_start) / 60 - reserve)  # noqa: E731
     sft = f"{out}/sft-only"
@@ -192,6 +225,33 @@ def run_phase(phase: str, run: str) -> None:
                             f"--grpo-out-name grpo2t-final --max-steps {steps_p} --grpo-lr {os.environ.get('PILOT_LR', '1e-5')} "
                             f"--wall-clock-min {left(14):.0f} --resume")
         step(out, "eval2t", f"{py} pilot_eval.py --model {model} --pilot {out}/grpo2t-final --out {out}/eval")
+    elif phase == "grpofull":  # Track A fix 2: single-turn GRPO initialised from SFT-full, then paired 1-turn eval
+        # Same GRPO recipe as full1 (DAPO loss, beta=0, eps 0.2/0.28, G=8, 4x8 = 32 completions/step, T=1.0,
+        # 512 completion tokens, LoRA r=32, 4-bit), lr 1e-5 as in the pilot, Verifier v2 reward, v1 train split.
+        ad = f"{ROOT_DIR}/adapters/sft-full"
+        g_steps = int(os.environ.get("GRPOFULL_STEPS", "200"))
+        g_cap = float(os.environ.get("GRPOFULL_TRAIN_MIN", "100"))      # wall-clock cap of the training process
+        g_res = float(os.environ.get("GRPOFULL_RESERVE_MIN", "14"))     # kept back for eval + pass@10 + collect
+        g_lr = os.environ.get("GRPOFULL_LR", "1e-5")
+        final = f"{out}/grpofull-final"
+        wait_file(out, f"{ad}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "25")))
+        step(out, "grpo", f"{py} train_rlvr.py --stage grpo --quant {quant} --model {model} --out {out} "
+                          f"--init-adapter {ad} --grpo-out-name grpofull-final --max-steps {g_steps} "
+                          f"--grpo-lr {g_lr} --grpo-batch 4 --grpo-grad-accum 8 --num-generations 8 "
+                          f"--wall-clock-min {min(g_cap, left(g_res)):.0f} --resume" + (" --plan-only" if DRY else "")
+                          + (f" {grpo_args}" if grpo_args else ""))   # Option C: GRPO_ARGS="--seed k" (else seed 3407)
+        if DRY:   # stand-in for the trained adapter so the eval plumbing runs end to end
+            shutil.copytree(ad, final, dirs_exist_ok=True)
+        dry = " --dry" if DRY else ""
+        step(out, "eval1t", f"{py} grpofull_eval.py --model {model} --grpo {final} --sft-full {ad} --out {out}/eval{dry}")
+        need = float(os.environ.get("GRPOFULL_PASSK_MIN", "8"))
+        rem = budget - (time.time() - t_start) / 60
+        if rem >= need:
+            step(out, "passk", f"{py} passk_lora.py --model {model} --adapter {final} --label grpofull-4b "
+                               f"--out {out}/eval{dry}")
+        else:
+            p(f"passk SKIPPED: {rem:.1f} min of budget left (< {need})")
+            json.dump({"skipped": True, "budget_left_min": rem}, open(f"{out}/passk.skipped.json", "w"))
     elif phase == "ooddiag":   # OOD-only diagnostic: rows B/C (2-turn feedback), A (thinking 8k), D (8B, if time)
         os.environ["DIAG_T0"] = str(t_start)
         step(out, "diag_bca", f"{py} ood_diag.py --rows bc,a --model {model} --out {out}/eval")
@@ -209,6 +269,60 @@ def run_phase(phase: str, run: str) -> None:
                               f"--sft-final-name sft-full --wall-clock-min {left(30):.0f} --resume")
         step(out, "control_eval", f"{py} control_eval.py --model {model} --run-dir {out} --adapters /content/adapters "
                                   f"--adapters-bytes {ab} --ood /content/ood.jsonl --ood-wait-min 45 --out {out}/eval")
+    elif phase == "seedsft":   # Option C: SFT-full (exact `control` recipe, only --seed changes), then 1-turn eval
+        seeds = [int(x) for x in os.environ.get("SEEDS", "1,2").split(",") if x]
+        # generous per-SFT wall-clock guard (151 steps took 11.5-12.3 min); it must never truncate training,
+        # gpu_session.sh HARD_MIN is the real budget backstop
+        per = float(os.environ.get("SEED_TRAIN_MIN", "25"))
+        for s in seeds:
+            step(out, f"sft_s{s}", f"{py} train_rlvr.py --stage sft --quant {quant} --model {model} --out {out}/s{s} "
+                                   f"--sft-examples 343 --sft-epochs 3.5 --sft-save-steps 43 --sft-save-limit 0 "
+                                   f"--sft-final-name sft-full --seed {s} --wall-clock-min {per:.0f} --resume")
+        rows = ",".join(f"sftfull_s{s}={out}/s{s}/sft-full" for s in seeds)
+        step(out, "eval", f"{py} seeds_eval.py --model {model} --rows {rows} --splits ood,id --out {out}/eval")
+        # bf16 in place (lossless for vLLM / the 4-bit GRPO init), so the light collect ships ~2 x 132 MB
+        step(out, "bf16", f"{py} scripts/lora_bf16.py " + " ".join(f"{out}/s{s}/sft-full" for s in seeds))
+    elif phase == "docrag":    # novel methods elephant test: PG16 docs in context, eval only (docrag_eval.py)
+        # adapters arrive by chunked upload after launch (scripts/docrag_upload.sh -> <root>/adapters/{sft-full,grpo-s0})
+        ad = f"{ROOT_DIR}/adapters"
+        for name in ("sft-full", "grpo-s0"):
+            wait_file(out, f"{ad}/{name}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "15")))
+        os.environ["DOCRAG_T0"] = str(t_start)   # the eval's --deadline-min counts from phase start
+        dl = float(os.environ.get("DOCRAG_DEADLINE_MIN", "26"))
+        step(out, "docrag_eval", f"{py} docrag_eval.py --model {model} "
+                                 f"--adapters grpo={ad}/grpo-s0,sftfull={ad}/sft-full,base= "
+                                 f"--stages {os.environ.get('DOCRAG_STAGES', '1,2,3')} --deadline-min {dl:.1f} "
+                                 f"--out {out}/eval" + (" --dry" if DRY else ""))
+    elif phase == "newmodel_passk":   # eval-only base pass@k probe: Qwen3.5-9B + Granite-4.2-8B (newmodel_eval.py)
+        os.environ["NEWMODEL_T0"] = str(t_start)   # --deadline-min counts from phase start
+        dl = float(os.environ.get("NEWMODEL_DEADLINE_MIN", "38"))
+        step(out, "newmodel_eval", f"{py} newmodel_eval.py --deadline-min {dl:.1f} --out {out}/eval"
+                                   + (" --dry" if DRY else ""))
+    elif phase == "qwen35_fit":       # short L4 memory & speed feasibility probe for Qwen3.5-9B SFT + GRPO
+        os.environ["QWEN35FIT_T0"] = str(t_start)
+        dl = float(os.environ.get("QWEN35FIT_DEADLINE_MIN", "18"))
+        step(out, "qwen35_fit", f"{py} qwen35_fit_probe.py --deadline-min {dl:.1f} --out {out}/probe"
+                                + (" --dry" if DRY else ""))
+    elif phase == "qwen35_sft":       # Qwen3.5-9B bf16 LoRA SFT-full + half-epoch overfit monitor + multi-epoch eval
+        os.environ["QWEN35SFT_T0"] = str(t_start)
+        sft_cap = float(os.environ.get("QWEN35SFT_TRAIN_MIN", "44"))
+        eval_dl = float(os.environ.get("QWEN35SFT_EVAL_DEADLINE_MIN", "64"))
+        dry = " --dry" if DRY else ""
+        step(out, "sft", f"{py} qwen35_sft.py --out {out} --wall-clock-min {sft_cap:.1f}{dry}")
+        if not DRY:
+            step(out, "bf16", f"{py} -c \"import glob, subprocess, sys; "
+                              f"ds=[d for d in sorted(glob.glob('{out}/ckpts/*')) if glob.glob(d+'/adapter_model.safetensors')]; "
+                              f"sys.exit(subprocess.call([sys.executable, 'scripts/lora_bf16.py'] + ds) if ds else 0)\"")
+        step(out, "eval", f"{py} qwen35_sft_eval.py --ckpts-dir {out}/ckpts --overfit {out}/overfit_summary.json "
+                          f"--out {out}/eval --deadline-min {eval_dl:.1f}{dry}")
+    elif phase == "qwen35_drl":       # Gated Decoupled Iterative DPO+RPO on Qwen3.5-9B (from ep1, base KL anchor)
+        os.environ["QWEN35DRL_T0"] = str(t_start)
+        ad = f"{ROOT_DIR}/adapters/ep1"
+        wait_file(out, f"{ad}/adapter_model.safetensors", float(os.environ.get("ADAPTER_WAIT_MIN", "15")))
+        dl = float(os.environ.get("QWEN35DRL_DEADLINE_MIN", "76"))
+        pre = f" --preseeded-r1 {ROOT_DIR}/adapters/r1_pre" if os.path.exists(f"{ROOT_DIR}/adapters/r1_pre/pairs.jsonl") else ""
+        dry = " --dry" if DRY else ""
+        step(out, "drl", f"{py} qwen35_drl_driver.py --init-adapter {ad} --out {out} --deadline-min {dl:.1f}{pre}{dry}")
     else:
         raise SystemExit(f"unknown phase {phase}")
     collect("light")
@@ -278,16 +392,27 @@ def status(run: str) -> None:
             tail = f.read().decode(errors="replace").splitlines()[-25:]
         p("---- log tail ----")
         p("\n".join(tail))
+        # thinking-on truncation lines (passk_gen TRUNC / AUTOFIX / TRUNCATION-BOUND) survive log noise
+        with open(lf, "rb") as f:
+            tr = [l for l in f.read().decode(errors="replace").splitlines()
+                  if "[gen] TRUNC" in l or "AUTOFIX" in l or "TRUNCATION-BOUND" in l]
+        if tr:
+            p("---- truncation ----")
+            p("\n".join(tr[-12:]))
     subprocess.run("nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader",
                    shell=True)
     subprocess.run("df -h /content | tail -1; free -g | sed -n 2p", shell=True)
 
 
 def collect(mode: str = "light") -> None:
-    dst = "/content/out.tar.gz"
+    """light: all but optimizer/checkpoint state -> out.tar.gz; results: also no weights -> out_results.tar.gz"""
+    dst = f"{ROOT_DIR}/out_results.tar.gz" if mode == "results" else f"{ROOT_DIR}/out.tar.gz"
 
     def keep(ti: tarfile.TarInfo):
-        if mode == "light" and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state", "/checkpoint-")):
+        if mode in ("light", "results") and any(s in ti.name for s in ("optimizer.pt", "scheduler.pt", "rng_state",
+                                                                       "/checkpoint-")):
+            return None
+        if mode == "results" and ti.name.endswith((".safetensors", ".bin", ".pt")):
             return None
         return ti
     with tarfile.open(dst, "w:gz") as t:

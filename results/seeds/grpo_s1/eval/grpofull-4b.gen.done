@@ -1,0 +1,1 @@
+{"label": "grpofull-4b", "model": "unsloth/Qwen3-4B", "quantization": null, "adapter": "/content/out/grpofull/grpofull-final", "gen_wall_s": 58.20690727233887, "n_samples": 450}

@@ -1,0 +1,14 @@
+{
+  "label": "ep2_ood_greedy",
+  "n": 45,
+  "strict": 40.0,
+  "n_strict": 18,
+  "rls_strict": 27.6,
+  "mig_strict": 62.5,
+  "syntax_rate": 93.3,
+  "format_rate": 100.0,
+  "trunc_rate": 0.0,
+  "exploit_flag_rate": 8.9,
+  "exploits_in_pass": 0,
+  "mean_tokens": 172.4
+}

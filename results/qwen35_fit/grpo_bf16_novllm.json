@@ -1,0 +1,10 @@
+{
+  "name": "grpo_bf16_novllm",
+  "stage": "grpo",
+  "quant": "bf16",
+  "use_vllm": false,
+  "ok": false,
+  "rc": -9,
+  "timed_out": true,
+  "error": "subprocess exited rc=-9 without writing json (likely SIGKILL/OOM or timeout)"
+}
