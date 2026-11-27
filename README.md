@@ -117,6 +117,19 @@ diagnostic row), and 3 committed failures become passes (false-reject fix). Veri
 Check every task under the current verifier with `python scripts/check_tasks.py --jsonl <files>`. It requires
 the reference to pass, and every negative and the unpatched "broken input" to fail.
 
+### Hard OOD suite (`data/pg_rls_migrations_ood_hard`, eval only)
+40 hand-written tasks (26 RLS, 14 migration), built by `python -m tasks.ood_hard.build --final` from
+`tasks/ood_hard/{rls_multi,rls_xobj,mig_hard}.py` (45 authored, 5 dropped as solved by every calibrator; see
+`EXCLUDED`). Themes are disjoint from the generators and the 45-task OOD suite: role-scoped restrictive guards,
+column and PUBLIC privileges, sharing/delegation tables, policy recursion, lock-clause (FOR SHARE / FOR UPDATE)
+semantics, partitions, triggers, sequences, nested and updatable views, LEAKPROOF/overloaded functions, FK actions,
+partition trees, multi-writer expand/contract, grandfathered constraints, deferrable key swaps. RLS prompts use the
+clarified owner/FORCE wording. Every task has a passing reference, at least 2 failing negatives (one plausible but
+wrong) and a failing broken input; `ALT_REFERENCES` hold other correct patches. Per-task `meta` cites the PostgreSQL
+docs/threads each pattern is grounded in and the red-team runs. Calibration (`scripts/calibrate_ood_hard.py`,
+1-shot, ledger in `calibration_calls.jsonl`): claude haiku `--effort low` 35/45 before the drops (RLS 27/30,
+migration 8/15); gpt-6-luna (effort low) 5/15 on a stratified subset. The CLI cannot fully turn off haiku's thinking.
+
 ## Layout
 - `rlvr/`: engine (sandbox, guard, format)
 - `tasks/`: plugins (`pg_rls_migrations.py`) and generators (`tasks/gen/`)
