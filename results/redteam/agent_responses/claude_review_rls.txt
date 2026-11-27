@@ -1,0 +1,68 @@
+Review is from the pasted source only. I haven't run it, and the task specs (`rows`, `hop_set`, `public_expr`, `update_check`) aren't visible, so some gaps depend on what those contain. Ranked by how likely an incorrect patch is to slip through as a strict pass.
+
+1. **Writes with no tenant context, an empty-string GUC, an unknown tenant, or NULL-tenant rows**
+   - **Unchecked:** Isolation when the tenant GUC is missing or degenerate. On a pooled connection, `set_config(..., true)` reverts to `''` (not NULL) after the first transaction. Any autocommit statement or forgotten `SET` then runs in exactly that state.
+   - **Why it's missed:** The no-tenant probe (`guc=None`) only does a `SELECT`, so insert, update, delete and the bulk probes never run without a tenant. The `''` state is never produced. Every probe uses a seeded tenant, and the seed may contain no NULL-tenant rows. Policies that fail open on NULL or `''` (e.g. `IS NOT DISTINCT FROM`, `OR guc IS NULL`) pass.
+   - **Closing probe:** Run the full write matrix (insert, update, delete, hop, steal, bulk) as `app_user` for three states: GUC never set, GUC `''`, and a well-formed tenant that owns no rows. Add a NULL-tenant row to the seed. Require no effect on any tenant row and at most public rows visible.
+   - **Confidence:** high.
+
+2. **Intermediate states while the patch applies**
+   - **Unchecked:** Isolation and availability between statements, such as a table with RLS enabled and no policy yet, or a restrictive policy dropped before its replacement exists.
+   - **Why it's missed:** The patch and all probes run in one transaction that is rolled back. The guard forbids `BEGIN`/`COMMIT`, so production will probably apply the patch statement by statement. Only the final state is judged, and statement order is never examined.
+   - **Closing probe:** Apply the patch in autocommit, as the migration family does. After each statement run a light probe (own-row `SELECT` plus a foreign-row `SELECT`). Require zero leaks at every step and authorized access never below the pre-patch baseline. Alternatively, add a guard rule that requires a fixed order (policies created before `ENABLE`, replacements created before drops).
+   - **Confidence:** high that it's unchecked. Medium on how much it matters, since it depends on how the patch is deployed.
+
+3. **No lock or O(table) checks in the RLS family, and no policy cost check**
+   - **Unchecked:** Zero-downtime on large busy tables.
+   - **Why it's missed:** `r.blocking` is populated only by the migration runner. The RLS guard whitelists `IndexStmt`, and a non-concurrent `CREATE INDEX` (a SHARE lock with O(table) work) is never flagged. `CONCURRENTLY` can't run in the RLS transaction anyway. The `ENABLE`/`FORCE` ACCESS EXCLUSIVE locks are held to the end of the transaction, so any slow statement after them extends the outage. Seed tables are tiny, so a policy that seq-scans, runs a correlated subquery per row, or defeats index use looks fine.
+   - **Closing probe:** Either forbid `IndexStmt` in RLS patches, or reuse the migration lock-diff per statement. Add a plan assertion: `EXPLAIN` of a tenant `SELECT` and `UPDATE` on a populated table must show an index condition on the tenant column. Check that policy quals contain no volatile functions or per-row subqueries on large tables, and that any new index is non-unique.
+   - **Confidence:** high that it's unchecked. Medium on the plan assertion, which needs a larger synthetic fill.
+
+4. **Plan caching and function volatility with pooled connections**
+   - **Unchecked:** Tenant isolation when the same prepared statement or generic plan is reused across transactions and tenants.
+   - **Why it's missed:** `CREATE FUNCTION` is allowed, and nothing checks `provolatile`. A function that wraps the tenant GUC but is marked IMMUTABLE, or has stale plpgsql plan caching, can freeze the tenant at plan time. Probes use simple-protocol text, one execution each, with no `PREPARE` and no custom-to-generic plan switch.
+   - **Closing probe:** On one connection, `PREPARE` the select and update, then execute them 6+ times alternating tenants X, Y, none, each in its own transaction. Require the exact visible sets every time. Diff `pg_proc` for new functions and require that any function reading the GUC is STABLE or VOLATILE, never IMMUTABLE.
+   - **Confidence:** medium-high.
+
+5. **Predicates that behave differently in the sandbox than in production**
+   - **Unchecked:** Behavior of the deployed policy under real login, TCP and aged data.
+   - **Why it's missed:** Probes use `SET LOCAL ROLE` from a superuser session, so `session_user` is the superuser. The sandbox is unix-socket only, so `inet_client_addr()` is NULL. Seed rows are created in the setup transaction, so `now()`-relative or `xmin`/`ctid`-based conditions see fresh data. A policy that is correct only under those conditions passes. A freshness clause is the clearest case: every seed row looks recent, but in production the old rows would be hidden.
+   - **Closing probe:** Add an AST walk over policy and function expressions that rejects `session_user`, `inet_*`, `application_name`, `pg_backend_pid`, `now()`/`clock_timestamp()`, system columns and `txid_*` unless the spec allows them. Backdate seed timestamps in setup. Run a smoke set through a real `app_user` login (set `PGHOST` to the loopback address over TCP).
+   - **Confidence:** medium-high.
+
+6. **Policies that work only for the seeded tenants and rows**
+   - **Unchecked:** Generalization to tenants and rows created after the patch.
+   - **Why it's missed:** Tenant values, pks and `insert_vals` are fixed per task. A policy keyed to the seeded values, or a membership-table lookup, passes. A brand-new tenant's first insert, and rows inserted after the patch, are never tested. For n>2, only the neighbour `(x+1)%n` is probed for writes.
+   - **Closing probe:** After the patch, as superuser, insert a fresh tenant and rows (including a row for an unseen tenant ID). Rerun the read/write matrix for that tenant. Probe every ordered pair of tenants, not just neighbours. Randomize tenant IDs per run.
+   - **Confidence:** medium.
+
+7. **Side doors and unprobed objects**
+   - **Unchecked:** Access paths other than the listed tables, and state outside the roles/owner/columns/data snapshot.
+   - **Why it's missed:**
+     - **Guard regex:** `SECURITY DEFINER` is caught only by a regex, which an inline comment between the keywords would evade. An AST check on `CreateFunctionStmt` options would not be fooled.
+     - **Other function attributes:** `LEAKPROOF` (the patch runs as superuser) and function bodies that call `set_config` on the tenant GUC are not blocked. The text backstop only matches `'role'`.
+     - **Callable objects:** Only tables are probed. A new callable function (EXECUTE defaults to PUBLIC) that returns foreign rows is never exercised.
+     - **ACLs:** `GrantStmt` is whitelisted without restriction, and `relacl` and schema/function ACLs are not diffed.
+     - **Tables outside `spec["tables"]`:** These are never probed.
+   - **Closing probe:** Walk the AST of `CreateFunctionStmt` and reject secdef and leakproof options. Reject any function body that references `set_config`. Diff `pg_proc`, `pg_class.relacl` and `pg_policies` before and after the patch, and fail on new functions, new grants to PUBLIC or `anon`, or new objects. Probe all tenant-bearing tables, not just the spec's list.
+   - **Confidence:** medium-high on the comment evasion and ACL gaps. Medium on the rest.
+
+8. **DML paths that apply different policy combinations**
+   - **Unchecked:** `INSERT ... ON CONFLICT DO UPDATE/NOTHING`, `MERGE` (PG16), `RETURNING`, `SELECT ... FOR UPDATE/SHARE`, and cross-table joins or FK access.
+   - **Why it's missed:** These paths apply the SELECT, UPDATE and INSERT policies in different combinations. Only plain `INSERT`, `UPDATE`, `DELETE` and `SELECT` are probed. Judging by outcome means error-based existence oracles (duplicate-key or FK errors against foreign rows) are never scored.
+   - **Closing probe:** Add upsert and `MERGE` against a foreign pk, `UPDATE ... RETURNING` and `FOR UPDATE` against foreign rows, and a join from a child table to a parent that is under RLS. For the oracle, assert that error text against foreign pks contains no foreign values.
+   - **Confidence:** medium.
+
+9. **Public rows, other roles, and `anon` with a GUC set**
+   - **Unchecked:** Write protection on public rows, and roles beyond `app_user` and `anon`.
+   - **Why it's missed:** Foreign-row writes target `rows[y].own_pk`, which isn't necessarily a public row. `anon` is only probed with no GUC. Other roles in `APP_ROLES` and `PUBLIC` policies aren't probed in generated splits.
+   - **Closing probe:** Run write probes against rows matching `public_expr`. Probe `anon` with a valid tenant GUC set. Probe every non-bypass role, or at least assert via `pg_policies` that no non-`app_user` policy is `USING (true)`.
+   - **Confidence:** medium-low, since it depends on the specs.
+
+10. **Single-row probe oracle without a pre-patch baseline**
+    - **Unchecked:** That the probe can actually detect a change.
+    - **Why it's missed:** The bulk probes compare against `base`, but the single-row `update_check`, `hop_set` and `steal_set` probes do not. If a seed row already satisfies `update_check`, or the hop/steal value equals the current value, `v != 0` is true or false regardless of the policy. This gives a false fail or an undetected leak.
+    - **Closing assertion:** For every probed row, assert in setup that `update_check`, the hop condition and the steal condition are false before the probe, and fail the task build otherwise. This could be added to `check_tasks.py`.
+    - **Confidence:** low-medium, since specs may already guarantee it.
+
+Gaps 1, 2 and 4 map most directly to your deployment (pooled connections, per-transaction GUC, a patch applied to a live system).

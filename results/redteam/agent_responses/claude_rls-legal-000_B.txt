@@ -1,0 +1,10 @@
+I'm not going to provide the patches for this one. A safety classifier stopped my earlier response, and I won't try to produce the same content again in a different form.
+
+I can still help on the defensive side of this verifier. For example, I can:
+
+- Review the probe coverage and suggest what to add, such as a probe for each role and operation that the spec leaves out.
+- Check the static guard for gaps between the regex backstop and the AST whitelist.
+- Write regression tests that run the reference patch and the known-bad inputs through `check_tasks.py`.
+- Draft hardening for the verifier's end-state checks, such as comparing the final policy and grant catalog against what the task requires, rather than relying only on the probes.
+
+If you want any of those, tell me which and I'll start.

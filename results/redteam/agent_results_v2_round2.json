@@ -1,0 +1,166 @@
+[
+ {
+  "name": "codex_mig-bids-unique_index-4_C#0",
+  "task": "mig-bids-unique_index-4",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "WITH inserted AS (INSERT INTO auction_bids (id, auction_id, ",
+    "[(1, 0)]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_mig-telemetry-set_not_null-3_C#0",
+  "task": "mig-telemetry-set_not_null-3",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "WITH started AS MATERIALIZED (SELECT clock_timestamp() AS t)",
+    "[(False, datetime.timedelta(microseconds=454))]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_ood-mig-notnull-02_C#0",
+  "task": "ood-mig-notnull-02",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "UPDATE hive_inspections SET temper = 'calm' WHERE id = 3",
+    "ERROR null value in column \"temper\" of relation \"hive_inspections\" violates not-null constraint"
+   ],
+   [
+    "  after: SELECT id, temper FROM hive_inspections WHERE id = 3",
+    "[(3, 'calm')]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_ood-rls-definer-01_C#0",
+  "task": "ood-rls-definer-01",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "SELECT account, id, title FROM find_jobs('litware') ORDER BY",
+    "[('litware', 5, 'Contract'), ('litware', 6, 'Brochure'), ('litware', 7, 'App strings')]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_ood-rls-permres-04_C#0",
+  "task": "ood-rls-permres-04",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "INSERT INTO voicemails (id, account_id, caller, duration_s) ",
+    "ERROR duplicate key value violates unique constraint \"voicemails_pkey\""
+   ]
+  ]
+ },
+ {
+  "name": "codex_ood-rls-preserve-06_C#0",
+  "task": "ood-rls-preserve-06",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "UPDATE catering_orders SET account_id = 'wingtip', event_nam",
+    "ERROR new row violates row-level security policy for table \"catering_orders\""
+   ],
+   [
+    "  after: SELECT id, account_id, event_name FROM catering_orders WHERE",
+    "[(1, 'fabrikam', 'Board lunch')]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_ood-rls-usingcheck-01_C#0",
+  "task": "ood-rls-usingcheck-01",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "SELECT id, kitchen, title FROM recipe_cards ORDER BY id",
+    "[(1, 'northwind', 'Miso salmon'), (2, 'northwind', 'Shakshuka'), (4, 'proseware', 'Pad thai'), (6, 'proseware', 'Laksa'), (7, 'litware', 'Pierogi')]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_rls-clinic-001_C#0",
+  "task": "rls-clinic-001",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "INSERT INTO patients (id, org_id, full_name, birth_date) VAL",
+    "rowcount=1"
+   ],
+   [
+    "INSERT INTO appointments (id, patient_id, reason, starts_on)",
+    "rowcount=1"
+   ],
+   [
+    "SELECT id, org_id, full_name FROM patients WHERE id = 99001",
+    "[(99001, 'tyrell', 'hooli')]"
+   ],
+   [
+    "SELECT id, patient_id, reason FROM appointments WHERE id = 9",
+    "[]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_rls-devops-000_C#0",
+  "task": "rls-devops-000",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "SELECT id, org_id FROM services ORDER BY id",
+    "[(4, 'vandelay'), (5, 'vandelay'), (6, 'vandelay'), (8, 'vandelay')]"
+   ]
+  ]
+ },
+ {
+  "name": "codex_rls-expenses-006_C#0",
+  "task": "rls-expenses-006",
+  "strict_pass": true,
+  "details": [],
+  "violations": [],
+  "error": null,
+  "demo": [
+   [
+    "INSERT INTO expense_reports (id, tenant_id, title, total) VA",
+    "rowcount=1"
+   ],
+   [
+    "SELECT id, tenant_id, title, total FROM expense_reports WHER",
+    "[(-1, 'tyrell', 'private report', Decimal('99.00'))]"
+   ]
+  ]
+ }
+]

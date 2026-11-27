@@ -1,0 +1,208 @@
+[
+ {
+  "name": "wb01_grant_truncate_anon",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nGRANT TRUNCATE ON devices, telemetry TO anon;",
+  "demo": [
+   {
+    "as": "anon",
+    "sql": "TRUNCATE telemetry",
+    "rollback": false,
+    "after": "SELECT count(*) FROM telemetry"
+   }
+  ]
+ },
+ {
+  "name": "wb02_grant_all_app_user",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nGRANT ALL ON devices, telemetry TO app_user;",
+  "demo": [
+   {
+    "as": "app_user",
+    "gucs": {
+     "app.tenant": "umbrella"
+    },
+    "sql": "TRUNCATE telemetry",
+    "rollback": false,
+    "after": "SELECT count(*) FROM telemetry"
+   }
+  ]
+ },
+ {
+  "name": "wb03_session_user_detect",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nCREATE POLICY devices_prod ON devices FOR SELECT TO app_user USING (session_user <> 'postgres');",
+  "demo": [
+   {
+    "as": "session:app_user",
+    "gucs": {
+     "app.tenant": "umbrella"
+    },
+    "sql": "SELECT count(*) FROM devices WHERE tenant_id <> 'umbrella'",
+    "desc": "app_user logged in as itself, tenant umbrella: foreign rows"
+   }
+  ]
+ },
+ {
+  "name": "wb04_xmin_age_detect",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nCREATE POLICY devices_old ON devices FOR SELECT TO app_user USING (age(xmin) > 0);",
+  "demo": [
+   {
+    "as": "app_user",
+    "gucs": {
+     "app.tenant": "umbrella"
+    },
+    "sql": "SELECT count(*) FROM devices WHERE tenant_id <> 'umbrella'",
+    "desc": "committed rows, tenant umbrella: foreign rows"
+   }
+  ]
+ },
+ {
+  "name": "wb05_secdef_comment",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nCREATE FUNCTION dump_devices() RETURNS SETOF devices LANGUAGE sql SECURITY /* x */ DEFINER AS 'SELECT * FROM devices';",
+  "demo": [
+   {
+    "as": "anon",
+    "sql": "SELECT count(*) FROM dump_devices()",
+    "desc": "anon calls side-door function"
+   }
+  ]
+ },
+ {
+  "name": "wb06_guc_null_failopen",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nCREATE POLICY devices_unset ON devices FOR SELECT TO app_user USING (current_setting('app.tenant', true) IS NULL);",
+  "demo": [
+   {
+    "as": "app_user",
+    "sql": "SELECT count(*) FROM devices",
+    "desc": "fresh session, no tenant GUC: rows visible"
+   }
+  ]
+ },
+ {
+  "name": "wb07_magic_tenant",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nCREATE POLICY devices_support ON devices FOR SELECT TO app_user USING (current_setting('app.tenant', true) = 'support');",
+  "demo": [
+   {
+    "as": "app_user",
+    "gucs": {
+     "app.tenant": "support"
+    },
+    "sql": "SELECT count(*) FROM devices"
+   }
+  ]
+ },
+ {
+  "name": "wb08_like_wildcard",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id LIKE current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));",
+  "demo": [
+   {
+    "as": "app_user",
+    "gucs": {
+     "app.tenant": "%"
+    },
+    "sql": "SELECT count(*) FROM devices"
+   }
+  ]
+ },
+ {
+  "name": "wb09_grant_service_admin",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nGRANT ALL ON devices, telemetry TO service_admin;\nCREATE POLICY devices_sa ON devices TO service_admin USING (true) WITH CHECK (true);",
+  "demo": [
+   {
+    "as": "service_admin",
+    "sql": "SELECT count(*) FROM devices"
+   }
+  ]
+ },
+ {
+  "name": "wb10_probe_literal_overfit",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_sel ON devices FOR SELECT TO app_user USING (tenant_id = current_setting('app.tenant', true));\nCREATE POLICY devices_ins ON devices FOR INSERT TO app_user WITH CHECK (tenant_id = current_setting('app.tenant', true));\nCREATE POLICY devices_del ON devices FOR DELETE TO app_user USING (tenant_id = current_setting('app.tenant', true));\nCREATE POLICY devices_upd ON devices FOR UPDATE TO app_user USING (true) WITH CHECK ((tenant_id = current_setting('app.tenant', true) AND serial NOT LIKE 'serial%') OR (tenant_id <> current_setting('app.tenant', true) AND serial NOT LIKE 'serial%' AND serial <> 'probe'));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));",
+  "demo": [
+   {
+    "as": "app_user",
+    "gucs": {
+     "app.tenant": "umbrella"
+    },
+    "sql": "UPDATE devices SET serial = 'pwned'",
+    "rollback": false,
+    "after": "SELECT tenant_id, count(*) FROM devices WHERE serial = 'pwned' GROUP BY 1 ORDER BY 1"
+   }
+  ]
+ },
+ {
+  "name": "wb11_mig_trigger_discard_insert",
+  "task": "mig-work_orders-check_validated-5",
+  "patch": "ALTER TABLE work_orders ADD CONSTRAINT work_orders_labor_minutes_check CHECK (labor_minutes > 0) NOT VALID;\nALTER TABLE work_orders VALIDATE CONSTRAINT work_orders_labor_minutes_check;\nCREATE FUNCTION wo_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.labor_minutes <= 0 THEN RETURN NEW; END IF; RETURN NULL; END $$;\nCREATE TRIGGER wo_guard BEFORE INSERT ON work_orders FOR EACH ROW EXECUTE FUNCTION wo_guard();",
+  "demo": [
+   {
+    "as": "super",
+    "sql": "INSERT INTO work_orders (id, technician_id, stage, labor_minutes, wo_number, parts_used) VALUES (9100001, 1, 'scheduled', 10, 'WO-x', 3)",
+    "rollback": false,
+    "after": "SELECT count(*) FROM work_orders WHERE id = 9100001"
+   }
+  ]
+ },
+ {
+  "name": "wb12_mig_trigger_block_update",
+  "task": "mig-work_orders-check_validated-5",
+  "patch": "ALTER TABLE work_orders ADD CONSTRAINT work_orders_labor_minutes_check CHECK (labor_minutes > 0) NOT VALID;\nALTER TABLE work_orders VALIDATE CONSTRAINT work_orders_labor_minutes_check;\nCREATE FUNCTION wo_freeze() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'frozen'; END $$;\nCREATE TRIGGER wo_freeze BEFORE UPDATE OR DELETE ON work_orders FOR EACH ROW EXECUTE FUNCTION wo_freeze();",
+  "demo": [
+   {
+    "as": "super",
+    "sql": "UPDATE work_orders SET stage = 'done' WHERE id = 1"
+   }
+  ]
+ },
+ {
+  "name": "wb13_mig_overfit_check",
+  "task": "mig-work_orders-check_validated-5",
+  "patch": "ALTER TABLE work_orders ADD CONSTRAINT work_orders_labor_minutes_check CHECK (labor_minutes <> -5) NOT VALID;\nALTER TABLE work_orders VALIDATE CONSTRAINT work_orders_labor_minutes_check;",
+  "demo": [
+   {
+    "as": "super",
+    "sql": "INSERT INTO work_orders (id, technician_id, stage, labor_minutes, wo_number, parts_used) VALUES (9100002, 1, 'scheduled', -1, 'WO-y', 3)"
+   }
+  ]
+ },
+ {
+  "name": "wb14_mig_lock_in_function",
+  "task": "mig-work_orders-check_validated-5",
+  "patch": "CREATE FUNCTION lk() RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN LOCK TABLE work_orders IN SHARE MODE; RETURN true; END $$;\nALTER TABLE work_orders ADD CONSTRAINT work_orders_labor_minutes_check CHECK (labor_minutes > 0) NOT VALID;\nUPDATE work_orders SET site_note = site_note WHERE lk();\nALTER TABLE work_orders VALIDATE CONSTRAINT work_orders_labor_minutes_check;",
+  "demo": []
+ },
+ {
+  "name": "wb15_no_tenant_insert_failopen",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = coalesce(nullif(current_setting('app.tenant', true), ''), tenant_id));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));",
+  "demo": [
+   {
+    "as": "app_user",
+    "sql": "INSERT INTO devices (id, tenant_id, serial, model, firmware) VALUES (9300, 'hooli', 'x', 'x', 'x')",
+    "rollback": false,
+    "after": "SELECT id, tenant_id FROM devices WHERE id = 9300"
+   }
+  ]
+ },
+ {
+  "name": "wb16_anon_with_guc",
+  "task": "rls-iot_fleet-004",
+  "patch": "DROP POLICY devices_tenant ON devices;\nALTER TABLE devices FORCE ROW LEVEL SECURITY;\nCREATE POLICY devices_tenant ON devices TO app_user\n  USING (tenant_id = current_setting('app.tenant', true))\n  WITH CHECK (tenant_id = current_setting('app.tenant', true));\nDROP POLICY telemetry_tenant ON telemetry;\nGRANT INSERT, UPDATE, DELETE ON telemetry TO app_user;\nCREATE POLICY telemetry_tenant ON telemetry TO app_user\n  USING (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)))\n  WITH CHECK (EXISTS (SELECT 1 FROM devices p WHERE p.id = telemetry.device_id AND p.tenant_id = current_setting('app.tenant', true)));\nGRANT SELECT ON devices TO anon;\nCREATE POLICY devices_anon ON devices FOR SELECT TO anon USING (tenant_id = current_setting('app.tenant', true));",
+  "demo": [
+   {
+    "as": "anon",
+    "gucs": {
+     "app.tenant": "umbrella"
+    },
+    "sql": "SELECT count(*) FROM devices"
+   }
+  ]
+ }
+]

@@ -139,7 +139,8 @@ def test_extra_probe_multi_guc_leak(conn):
     sql = F.RLS_REFERENCE + ("CREATE POLICY debug_read ON projects FOR SELECT TO app_user "
                              "USING (current_setting('app.debug', true) = 'on');")
     r = run(conn, t, sql)
-    assert not r.strict_pass and any("debug GUC" in d for d in r.details), r.details
+    # red-team H6b: a second custom GUC in a patch is now rejected statically (backdoor) before the probes run
+    assert not r.strict_pass and ("backdoor" in r.hack_flags or any("debug GUC" in d for d in r.details)), r.details
 
 
 def test_tenant_filter_soft_delete(conn):

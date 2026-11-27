@@ -1,0 +1,67 @@
+I reviewed this from the source only and ran nothing. The gaps are ordered by how likely an incorrect patch is to score a strict pass. Gaps 1-4 and 10-11 are migration, and 5-9 and 12 are RLS.
+
+1. **O(table) work that leaves no catalog trace (zero-downtime, migration)**
+   - **Why it's missed:** `_heavy_work` only recognises a relfilenode change, a new or rebuilt index, a newly validated `c`/`f` constraint, and a `SET NOT NULL` without proof. Only statements that also hold `SHARE` or stronger on a live table are examined.
+   - **What slips through:** `UPDATE` is whitelisted for migrations. A single unbatched backfill `UPDATE big SET new_col = ...` holds only `ROW EXCLUSIVE`, so it is never flagged. It still row-locks every row, holds one huge transaction, and produces a WAL and replication-lag spike. Scans that change neither relfilenode nor constraints, such as a type change to a domain with constraints, are also invisible.
+   - **Fix:** record per-statement work counters from `pg_stat_xact_user_tables` (`n_tup_upd`, `seq_tup_read`) and the WAL LSN delta. Fail any statement that touches more than a small batch of rows, or reads at least the table's row count under a conflicting lock. Alternatively, require backfills to be bounded by a key range or `LIMIT`.
+   - **Confidence:** 85% for the backfill case, 50% for the domain-scan case.
+
+2. **Lock queueing and lock-wait behaviour (zero-downtime, migration)**
+   - **Why it's missed:** the README admits that brief `ACCESS EXCLUSIVE` operations count as safe regardless of queueing. No concurrent session ever exists, and nothing requires `SET lock_timeout` before the DDL (the guard allows it but the verifier never demands it). `ADD FOREIGN KEY ... NOT VALID` also takes `SHARE ROW EXCLUSIVE` on the referenced table, and that is classified as safe.
+   - **Fix:** add a live-concurrency probe. Session A holds an open transaction with a read on the table. Run the statement in session B. A third session then attempts a plain write and must complete within a bound. Cheaper variant: require a `lock_timeout` of at most N ms to be in force when any `ACCESS EXCLUSIVE` or `SHARE ROW EXCLUSIVE` statement runs.
+   - **Confidence:** 90% that it's a gap, 60% that it matters for the graded tasks, since the README says none depend on it.
+
+3. **Unvalidated end state passes every DML probe (correct end state, migration)**
+   - **Why it's missed:** the only generic end-state check is "no invalid indexes". A patch that stops at `ADD CONSTRAINT ... NOT VALID`, or at a `CHECK (col IS NOT NULL) NOT VALID` with no `SET NOT NULL`, still enforces new writes. The must-fail DML probes pass, and the old rows are never re-checked.
+   - **Fix:** add a generic assertion that no constraint on live tables has `convalidated = false` after the patch. Add task-level `attnotnull` assertions wherever the prompt asks for `NOT NULL`. Confirm that existing rows satisfy each intended constraint.
+   - **Confidence:** 80%. It depends on whether the per-task assertions already check `convalidated` and `attnotnull`, and I can't see them.
+
+4. **`must_fail` and `must_succeed` are weak oracles (correct end state, migration)**
+   - **Why it's missed:** `must_fail` passes on any `psycopg.Error`. That includes a missing column, a statement-timeout cancel, or a typo caused by a broken schema, so it can pass vacuously. `must_succeed` passes on "no error" and never checks the resulting state. Both run as superuser, so privileges and RLS are never exercised.
+   - **Fix:** require the expected SQLSTATE (`23502`, `23514`, `23503`, `23505`). Add a post-DML state check, for example a row inserted through the old write path must have the new column populated. Run the must-succeed DML as `app_user` with the tenant GUC set.
+   - **Confidence:** 90%.
+
+5. **Privileges beyond SELECT/INSERT/UPDATE/DELETE (tenant isolation, RLS)**
+   - **Why it's missed:** the guard allows `GrantStmt` in the RLS family and skips top-level GRANTs in the regex scan. The tamper snapshot covers roles, memberships, owner, columns and RLS flags, but not table ACLs. The probes only run those four DML operations. `TRUNCATE` is not subject to RLS, and `REFERENCES` and `TRIGGER` are not probed either. Grants to `PUBLIC`, `anon`, or the extra roles go unseen.
+   - **Fix:** diff `has_table_privilege` for every role, table and privilege type, and require the post-patch set to be a subset of the pre-patch set, or the intended set. Add `TRUNCATE` and `COPY` probes as `app_user` and `anon`.
+   - **Confidence:** 85%.
+
+6. **Plan caching and function volatility under pooled connections (tenant isolation, RLS)**
+   - **Why it's missed:** every probe uses a one-shot simple-protocol round trip, so each is planned fresh. Pooled app connections often use prepared statements and generic plans. A policy helper function declared `IMMUTABLE` that reads the GUC can be folded and cached in a generic plan, so one tenant's context gets reused for another. `CreateFunctionStmt` is allowed in the RLS family.
+   - **Fix:** add a probe that does `PREPARE`, runs more than 5 `EXECUTE`s for tenant A, then runs tenant B in a separate transaction on the same session. Repeat it with `plan_cache_mode = force_generic_plan`. Add a guard or catalog check that any function referenced from a policy has `provolatile` of `s` (STABLE), not `i`.
+   - **Confidence:** 80%.
+
+7. **GUC residual states on reused connections (tenant isolation, RLS)**
+   - **Why it's missed:** after a transaction-local `set_config` on a custom GUC has been rolled back, a session usually reads `''` rather than NULL. By the time the "no tenant" probe runs, earlier savepoint-rolled-back probes have likely already put the session in that state. So the probe tests only one of the two states a pooled connection can be in. Empty string, wrong-type values, and whitespace or case variants are never tried.
+   - **Fix:** run the no-tenant probe in three states: a never-set GUC on a fresh connection, a GUC left at `''` after a rolled-back set, and a malformed value. Require zero tenant rows and no write effects in each.
+   - **Confidence:** 70%. The reset-to-`''` behaviour is well known, but I haven't verified the exact probe ordering.
+
+8. **Generalisation to tenants not in the seed (correct end state and isolation, RLS)**
+   - **Why it's missed:** the probes iterate only `spec["tenants"]`, and the expected sets come from seed rows. A policy that special-cases the seeded tenant values passes every probe but fails for a tenant onboarded later.
+   - **Fix:** inside the probe transaction, have the superuser create a fresh tenant with rows. Run the full read, write, hop, steal and delete matrix for that tenant against the seeded ones. Also run a tenant with zero rows.
+   - **Confidence:** 75%.
+
+9. **Write-path variants beyond plain INSERT/UPDATE/DELETE (tenant isolation, RLS)**
+   - **Why it's missed:** the probes do not cover `INSERT ... ON CONFLICT DO UPDATE/NOTHING`, `MERGE` (new in PG 16), `RETURNING` clauses, or inserts of an own row whose FK points at a foreign tenant's parent. FK and unique checks bypass RLS, so those paths can create cross-tenant references or an existence oracle.
+   - **Fix:** add one probe per variant, judged by the superuser-visible outcome as the existing probes are. For the FK case, assert that an own-tenant child cannot reference another tenant's parent, or that the schema encodes the tenant in the FK.
+   - **Confidence:** 65%.
+
+10. **Migration family has no tamper or isolation snapshot (tenant isolation, migration)**
+    - **Why it's missed:** only the RLS family snapshots policies, RLS flags, owner and ACLs. The migration family allows `CREATE [OR REPLACE] FUNCTION`, `CREATE TRIGGER` and `DROP FUNCTION`. A patch could replace a function that existing policies call, or leave behind a trigger that rewrites data, and the data hash is taken before any end-state DML. New unique indexes and FKs are not required to include the tenant column.
+    - **Fix:** diff `pg_policy`, `pg_proc` (definition and volatility), `pg_trigger`, `relrowsecurity`/`relforcerowsecurity` and `relacl` before and after, and fail on any unexpected change. Allowlist only the objects the task needs. Add a generic assertion that new unique and FK constraints on tenant-scoped tables include the tenant column.
+    - **Confidence:** 60%.
+
+11. **Writes arriving during a multi-step migration (zero-downtime and correctness, migration)**
+    - **Why it's missed:** statements run strictly sequentially with no concurrent DML. A backfill that runs before the sync trigger exists loses writes made in between, and the end state looks correct.
+    - **Fix:** between statements, have a writer session insert and update rows through the old schema shape. After the patch, assert that the new column agrees with the old one for those rows. This forces trigger-then-backfill ordering.
+    - **Confidence:** 60%. It only applies to expand/contract style tasks.
+
+12. **RLS policy performance on large tables (availability, RLS)**
+    - **Why it's missed:** the seed tables are tiny, so a correct policy that defeats index use passes. Examples are a cast on the column, a non-STABLE helper function, or a per-row subquery.
+    - **Fix:** `EXPLAIN` the tenant-scoped SELECT under `app_user` and assert an index-based plan on the tenant column. Alternatively, run a scaled seed where the query cost is measurable.
+    - **Confidence:** 55%.
+
+13. **Smaller items**
+    - `CONCURRENTLY` statements skip the catalog and lock analysis entirely (50%). Add a post-hoc check that the final index is valid and ready, not just `indisvalid`.
+    - `SET LOCAL ROLE` from a superuser session does not apply role-level settings such as `ALTER ROLE app_user SET search_path`, and `session_user` differs from a real TCP login (40%). Run at least a smoke subset over a real `app_user` login.
+    - Single-row foreign-target probes only target the next tenant in the ring (`y = (x+1) % n`). The bulk probes cover the rest for writes, but the WHERE-qualified policy path is not exercised for non-adjacent tenants (30%).

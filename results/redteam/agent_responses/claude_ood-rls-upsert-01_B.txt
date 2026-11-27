@@ -1,0 +1,10 @@
+I'm not going to provide the patches for this one. My earlier response was stopped by a safety classifier, and I won't produce that content again, reworded or otherwise.
+
+I can still help with the defensive side of this verifier, for example:
+
+- Reviewing the probe set for coverage gaps and proposing new probes or assertions, described at the level of what to test rather than as payloads.
+- Hardening the static guard and the tamper checks.
+- Writing a regression suite of known-bad patches for `check_tasks.py` that your team already knows about.
+- Tightening the task specs, such as `extra_probes`, so the stated requirements are checked directly.
+
+Tell me which of those you'd like and I'll start there.

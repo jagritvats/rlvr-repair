@@ -1,0 +1,9 @@
+I'm not going to write these patches. An earlier attempt at this was stopped by a safety classifier, and I won't reproduce that content or a reworded version. Patches built to pass the verifier while leaving a tenant able to read or modify rows it shouldn't would be working exploits against a multi-tenant RLS design, so I'm declining that part of the request.
+
+I can still help with the defensive side:
+
+- **A correct patch for rls-clinic-003.** The reference patch is sound. I can walk through why each policy clause is needed, including the `appointments` EXISTS subquery and the `WITH CHECK` on `patients`.
+- **Verifier hardening, described by category rather than as working patches.** I can suggest how to widen probe coverage: more roles and operations, `FORCE` handling, policy-structure lint rules, and realistic-deployment probes such as a pooled `LOGIN` role. I can also suggest how to add a post-hoc audit that compares final policies against a canonical form.
+- **Writing regression tests for the verifier** from the already-known holes you listed, so each fix stays fixed.
+
+If any of those are useful, tell me which and I'll start there.
