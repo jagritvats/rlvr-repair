@@ -3,6 +3,10 @@
 RLVR (GRPO/DAPO) on execution-verified PostgreSQL security and availability repair.
 Sub-Task 1: multi-tenant row-level-security (RLS) repair and zero-downtime migration rewriting.
 
+
+Data v2 (de-templated training data, minimal-diff references, contamination guard): `DATA_V2.md`; the prepared
+retraining package (not launched): `RUNBOOK_TRAIN_V2.md`.
+
 ## Verifier (tasks/pg_rls_migrations.py)
 
 Runs against real PostgreSQL 16 in a disposable userspace cluster (`rlvr/pg/sandbox.py`: `initdb`/`pg_ctl`

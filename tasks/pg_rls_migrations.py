@@ -74,7 +74,12 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # v1.1 differs only in the clarified owner/FORCE prompt sentence. Select with RLVR_DATA_VERSION=v1.1 or
 # PgRlsMigrations(data_version="v1.1"); ood_jsonl() gives the matching OOD suite path.
 DATA_VERSIONS = {"v1": ("pg_rls_migrations", "pg_rls_migrations_ood"),
-                 "v1.1": ("pg_rls_migrations_v1.1", "pg_rls_migrations_ood_v1.1")}
+                 "v1.1": ("pg_rls_migrations_v1.1", "pg_rls_migrations_ood_v1.1"),
+                 # v2 (DATA_V2.md): regenerated train/val/test (programmatic diversity, minimal-diff references);
+                 # its OOD suite is the clarified-wording v1.1 copy of the frozen 45 tasks
+                 "v2": ("pg_rls_migrations_v2", "pg_rls_migrations_ood_v1.1"),
+                 # ablation: v2 train + train_grok.jsonl (built on the VM by scripts/make_v2_grok_split.py; not produced)
+                 "v2+grok": ("pg_rls_migrations_v2_grok", "pg_rls_migrations_ood_v1.1")}
 DEFAULT_DATA_VERSION = "v1"
 
 

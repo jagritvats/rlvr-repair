@@ -9,7 +9,7 @@ in train_rlvr.py remain the hard stop.
 
 Driven by env vars (colab exec cannot pass argv):
   JOB_ACTION = launch | status | collect | kill
-  JOB_PHASE  = smoke | full                (launch)
+  JOB_PHASE  = smoke | full | control | trainv2 | ...   (launch)
   RUN        = run name -> /content/out/<RUN>   (default: JOB_PHASE)
   BUDGET_MIN = total wall-clock budget for the phase (default smoke 60, full 330)
   GRPO_STEPS = GRPO max steps for full (default 400)

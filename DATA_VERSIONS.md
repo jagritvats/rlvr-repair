@@ -4,6 +4,7 @@
 |---|---|---|---|
 | **v1** (default) | `data/pg_rls_migrations/` | `data/pg_rls_migrations_ood/` | Frozen. Every reported result uses v1. |
 | **v1.1** | `data/pg_rls_migrations_v1.1/` | `data/pg_rls_migrations_ood_v1.1/` | Same tasks. Only the owner/FORCE sentence is clarified. |
+| **v2** | `data/pg_rls_migrations_v2/` | `data/pg_rls_migrations_ood_v1.1/` | Regenerated train/val/test (2,500 / 160 / 320): programmatic diversity, minimal-diff references, preserve probes. See `DATA_V2.md`. Not yet trained on. |
 
 ## What changed in v1.1
 
@@ -74,7 +75,7 @@ The `.jsonl` hashes are also recorded in each directory's `manifest.json`. The v
 
 ## Selecting a version
 
-- Environment variable: `RLVR_DATA_VERSION=v1.1`. It may be unset or `v1`, which is the default.
+- Environment variable: `RLVR_DATA_VERSION=v1.1` (or `v2`). It may be unset or `v1`, which is the default.
   - `PgRlsMigrations.load_split()` reads the splits for that version.
   - The default `--ood` path of `ood_diag.py`, `passk_eval.py`, `passk_gen.py`, `pilot_eval.py` and
     `think_eval.py` follows the version, and so does `--hard` in `ood_diag.py`.

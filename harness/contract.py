@@ -12,6 +12,8 @@ _FAMILY_TAIL = {
 
 
 def reasoning_for(task: dict) -> str:
+    if task.get("reference_reasoning"):   # data v2: task-specific reasoning written by the generator
+        return task["reference_reasoning"]
     bug = str(task.get("bug_type") or "unspecified defect").replace("_", " ").replace("-", " ")
     fam = task.get("family", "rls")
     if fam == "migration":
