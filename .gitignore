@@ -6,3 +6,7 @@ out/
 runs/
 *.safetensors
 .env
+MOONSHOTS*.md
+*.egg-info/
+build/
+dist/

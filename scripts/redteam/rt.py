@@ -7,7 +7,7 @@ Demo runs in a separate database: setup committed (RLS) / public schema (migrati
 each demo step in its own connection unless fresh_conn is false. Prints strict_pass, details and demo outputs.
 """
 import json, os, sys, copy, argparse
-REPO = os.environ.get("RT_REPO", "/mnt/e/dev/research/trackA/redteam")
+REPO = os.environ.get("RT_REPO", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, REPO)
 import psycopg
 from tasks.pg_rls_migrations import PgVerifier, verify

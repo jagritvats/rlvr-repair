@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rlvr-repair"
+version = "2.1.0"
+description = "Executable PostgreSQL 16 verifier (v2.1) and diagnostic benchmark for LLM-written Row-Level Security (RLS) and lock-safe migration repair."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "pglast>=6.0",
+    "psycopg[binary]>=3.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pgserver>=0.1",
+]
+train = [
+    "torch==2.14.0",
+    "vllm==0.33.0",
+    "transformers==5.17.0",
+    "trl==1.15.0",
+    "unsloth==2026.11.11",
+    "unsloth_zoo==2026.11.11",
+    "peft==0.22.0",
+    "bitsandbytes==0.50.2",
+    "datasets>=3.4.1,<5",
+    "vllm-bnb-plugin==0.0.3",
+]
+
+[tool.setuptools.packages.find]
+include = ["rlvr*", "tasks*", "harness*", "docrag*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

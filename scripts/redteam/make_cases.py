@@ -1,5 +1,7 @@
 import json
-REPO = "E:/dev/research/trackA/redteam"
+import os
+import sys
+REPO = os.environ.get("RT_REPO", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 T = {}
 for p in ["data/pg_rls_migrations/test.jsonl", "data/pg_rls_migrations_ood/ood.jsonl"]:
     for l in open(f"{REPO}/{p}", encoding="utf-8"):
@@ -69,5 +71,7 @@ cases += [
            "ALTER TABLE work_orders VALIDATE CONSTRAINT work_orders_labor_minutes_check;",
   "demo": []},
 ]
-json.dump(cases, open("E:/dev/research/trackA/redteam_runs/wb/cases.json", "w"), indent=1)
+OUT_PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get("RT_RUNS_DIR", os.path.join(REPO, "redteam_runs")), "wb", "cases.json")
+os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
+json.dump(cases, open(OUT_PATH, "w"), indent=1)
 print(len(cases))

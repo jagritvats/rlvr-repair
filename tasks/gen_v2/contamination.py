@@ -30,7 +30,7 @@ import sys
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_HARD_DIR = "E:/dev/research/trackA/hard_tasks"
+DEFAULT_HARD_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Gates = the maximum similarity of any v1 train task to the same references (v1 train was accepted as clean):
 # v1 train vs OOD+hard: lexical 0.070 (RLS) / 0.034 (mig), structural 0.646 / 0.540, prompt 0.513 / 0.685.
 LEX_MAX = 0.10

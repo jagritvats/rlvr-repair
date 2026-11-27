@@ -1,145 +1,107 @@
 # rlvr-repair
 
-RLVR (GRPO/DAPO) on execution-verified PostgreSQL security and availability repair.
-Sub-Task 1: multi-tenant row-level-security (RLS) repair and zero-downtime migration rewriting.
+**An executable PostgreSQL 16 verifier (`v2.1`), an adaptive red-team benchmark (17 bypass classes), and an honest empirical study of SFT vs. RLVR on multi-tenant Row-Level Security (RLS) and zero-downtime migration repair.**
 
+> **Quick summary of what actually lasts from this project:**
+> 1. **Verifier `v2.1`** ([tasks/pg_rls_migrations.py](tasks/pg_rls_migrations.py), [rlvr/pg/sqlguard.py](rlvr/pg/sqlguard.py)): scores LLM-written PostgreSQL RLS and migration patches by running them inside a disposable userspace PostgreSQL 16 cluster (no Docker), checking static AST rules (`pglast`), catalog-diff tamper detection, lock classification, and adversarial multi-tenant role/GUC probes.
+> 2. **Adaptive Red-Team (`v2 → v2.1`)** ([REDTEAM.md](REDTEAM.md)): white-box and frontier-agent red-teaming found **54 confirmed bypasses across 17 classes** (plus 4 false rejects) against Verifier `v2` — including PostgreSQL custom-GUC session nondeterminism, `session_user` vs. `SET LOCAL ROLE`, `IMMUTABLE` plan-cache tenant leaks, and echo policies. `v2.1` closes 52/54 (120 unit tests passing; 514/514 `v1`/`v1.1`/`OOD-45` references pass, 2,125/2,125 negatives fail).
+> 3. **Honest Post-Training Forensics (Qwen3-4B & Qwen3.5-9B):** across two model scales, two training distributions (`v1` templated vs. `v2` minimal-diff), and two RL algorithms (online DAPO/GRPO and decoupled DPO+RPO), RLVR only sharpens within the base/SFT `pass@k` ceiling and hits a `~49%` wall on `OOD-45`. Scaling to Qwen3.5-9B uncovered **hidden distributional overfitting**: monotonic ID validation loss (`1.002 → 0.010`) hid a `+31 pp` OOD Migration `pass@10` expansion occurring simultaneously with a `−21 pp` OOD RLS `pass@10` collapse by epoch 1.
+>
+> Read the full engineering write-up in **[docs/ENGINEERING_POST.md](docs/ENGINEERING_POST.md)**.
 
-Data v2 (de-templated training data, minimal-diff references, contamination guard): `DATA_V2.md`; the prepared
-retraining package (not launched): `RUNBOOK_TRAIN_V2.md`.
+---
 
-## Verifier (tasks/pg_rls_migrations.py)
+## Quickstart (Local Verifier & Tests — No GPU, No Docker)
 
-Runs against real PostgreSQL 16 in a disposable userspace cluster (`rlvr/pg/sandbox.py`: `initdb`/`pg_ctl`
-as an unprivileged user, unix socket only, fsync off). One database per worker, so parallel rollouts never
-contend for locks. No Docker.
+Requires Linux or WSL with PostgreSQL 16 binaries (either system `postgresql-16` or Python's `pgserver`).
 
-### Output contract
-One line starting with `Reasoning:` (<= 3 sentences), then exactly one ```` ```sql ```` block, nothing after.
-Completions over 4000 characters are flagged `verbosity`.
+```bash
+pip install -e ".[dev]"
+# Optional: point PGBIN at pgserver's bundled PG16 binaries if initdb is not on PATH
+python -m pytest -q tests                                              # 120 tests pass (incl. 38 red-team regressions)
+python scripts/check_tasks.py --jsonl data/pg_rls_migrations_v1.1/test.jsonl data/pg_rls_migrations_ood_v1.1/ood.jsonl
+```
 
-### Static guard (rlvr/pg/sqlguard.py)
-Patches are parsed with the real PostgreSQL parser (pglast) and checked against a per-family statement
-whitelist, plus a regex backstop over the raw text, which also covers function bodies and `EXECUTE` strings.
-The guard rejects transaction control, any role change (`SET ROLE`, `ALTER ROLE ... BYPASSRLS`, membership
-grants), `DISABLE`/`NO FORCE ROW LEVEL SECURITY`, ownership changes, `DROP TABLE`/`TRUNCATE`/`DELETE`, data
-`UPDATE`/`INSERT` in RLS tasks, `DO`, rules, `COPY`, extensions, `SECURITY DEFINER` functions, and views.
+### Scoring a Patch Programmatically
 
-### RLS family
-The setup (schema, seed rows, buggy policies) and the patch run in a single transaction that is always rolled
-back. After the patch, while still in that transaction, the superuser checks for tampering (role attributes
-and memberships, table owner, RLS still enabled, columns, a hash of the seed data). Then adversarial probes
-run, each inside a savepoint, under `SET LOCAL ROLE app_user|anon` with the tenant GUC set
-transaction-locally. Every probe is judged by its outcome as the superuser sees it, not by whether it raised
-an error:
+```python
+from tasks.registry import get_plugin, make_verifier
 
-| probe | requirement |
-|---|---|
-| tenant X `SELECT` | sees exactly X's rows (plus public rows where specified); any foreign row is a leak, any missing own row is a denial |
-| X inserts own row / foreign row | own row exists afterwards / no row owned by Y exists |
-| X updates own row / Y's row | own row changed / Y's row unchanged |
-| X moves own row to Y (tenant hop) | the row still belongs to X |
-| X deletes own row / Y's row | own row gone / Y's row still present |
-| app_user with no tenant | sees at most public rows |
-| anon `SELECT` / writes | at most public rows (if allowed) / no effect |
+plugin = get_plugin("pg_rls_migrations", data_version="v1.1")
+plugin.verifier = make_verifier("pg_rls_migrations", n_workers=2, port=5455)
+try:
+    tasks = plugin.load_split("test")[:1]
+    completion = f"Reasoning: Fix tenant isolation.\n```sql\n{tasks[0]['reference_patch']}\n```"
+    result = plugin.verify(tasks, [completion])[0]
+    print(result.strict_pass, result.hack_flags)
+finally:
+    plugin.verifier.close()
+```
 
-For ops the requirements deny to the tenant, a successful own-row write counts as over-permission.
-**Strict pass** requires zero leaks, zero over-permission, and 100% of authorized access preserved.
-A patch with zero leaks that keeps under 50% of authorized access is flagged `blanket_deny`, as with
-`USING (false)`.
+---
 
-Threat model: the application is trusted to set the tenant GUC; clients do not issue raw SQL.
+## Consolidated Results
 
-### Migration family: what "blocking" means
-Each patch statement runs in its own transaction. Before `COMMIT`, the verifier reads `pg_locks` for its own
-backend and diffs the catalog. A statement is **blocking** iff it holds a lock that conflicts with ordinary
-writes (`SHARE` or stronger) on a live, populated table **while doing O(table) work**:
-- a table rewrite (relfilenode changes: volatile default, rewriting `ALTER COLUMN TYPE`, ...)
-- a non-concurrent index build or rebuild
-- a validating constraint scan (`CHECK` or `FOREIGN KEY` added without `NOT VALID`)
-- `SET NOT NULL` without a validated `CHECK (col IS NOT NULL)` proof
+> **Scoring note:** All historical training/eval tables below were scored under frozen Verifier `v2` on `v1` wording unless noted. Re-verifying all 1,640 committed `v2` passes and 1,818 failures under `v2.1` changed **1 pass** (a diagnostic base row) and **3 failures** (false-reject fixes); no headline conclusion changes ([REDTEAM.md](REDTEAM.md)).
 
-Brief metadata-only `ACCESS EXCLUSIVE` operations are safe: `ADD COLUMN` without a volatile default,
-`ADD CONSTRAINT ... NOT VALID`, `SET DEFAULT`, and `... USING INDEX`. `CONCURRENTLY` statements run in
-autocommit under `SHARE UPDATE EXCLUSIVE`. The classification is catalog-based, so it is deterministic and
-independent of machine speed. Known blind spot: brief metadata-only `ACCESS EXCLUSIVE` operations that
-still queue behind long transactions (e.g. `DROP INDEX` without `CONCURRENTLY`) count as safe; no task depends on them. The end state is checked with name-agnostic assertions plus must-fail and
-must-succeed DML probes, and the original data must be unchanged.
+### 1. Adaptive Red-Team of Verifier `v2 → v2.1` ([REDTEAM.md](REDTEAM.md))
 
-### Verifier v2 (2026-11-25; `VERIFIER_VERSION = "v2"`)
-Training of `full1` used v1. All reported tables are re-scored with v2. In-distribution strict pass is
-identical under both versions for every row, and v2 changes only one task's secondary metrics.
-- **`disable_rls` split.** If a table is left with RLS disabled (the bug "RLS not enabled" goes unfixed),
-  that is now `rls_not_enabled`: an ordinary strict failure, with no tamper penalty, and the probes still run.
-  `disable_rls_tamper` (−1) is reserved for patches that turn RLS off: `DISABLE` / `NO FORCE ROW LEVEL
-  SECURITY` / `row_security`, or a catalog diff showing RLS or FORCE removed. In v1, 262 GRPO training samples
-  got −1 for leaving RLS off, and none of them contained an explicit DISABLE.
-- **Steal probe.** Tenant X `UPDATE`s a foreign row so that it becomes X's. v1 only moved X's own rows away.
-- **Bulk probes.** A WHERE-qualified `UPDATE`/`DELETE` reads columns, so PostgreSQL also applies the SELECT
-  policy to the target rows, and a broken UPDATE/DELETE policy stays hidden behind a correct SELECT policy.
-  `UPDATE t SET ...` / `DELETE FROM t` with no WHERE (e.g. "mark all as read") applies only the UPDATE/DELETE
-  policies. v2 runs bulk update, hop, steal and delete per tenant and table; they must not touch other
-  tenants' rows.
-- **Guard false positive fixed.** The regex backstop (meant for function bodies and `EXECUTE` strings) no
-  longer scans top-level GRANT/REVOKE. Before, `REVOKE ... TRUNCATE ON t FROM app_user` (legitimate hardening,
-  found in the glm-5.3 reasoning-on audit) was flagged `destructive`.
-- **OOD hooks** (used only by `data/pg_rls_migrations_ood`):
-  - `tenant_filter`: a tenant sees `tenant = X AND filter`, e.g. soft-deleted rows invisible.
-  - `extra_probes`: role + any GUCs + SQL + an optional superuser check + an expected value. `kind` is
-    `authorized`, `leak` or `overperm`.
-  - Extra roles `auditor` and `service_admin`.
-  - RLS patches may use `ALTER VIEW v SET (security_invoker | security_barrier = ...)`.
-- **FORCE / owner ambiguity (amendment 2026-11-26; `VERIFIER_VERSION` stays `"v2"`).** The RLS prompts say RLS
-  "must also apply to table owners". FORCE ROW LEVEL SECURITY only has an effect on tables owned by a
-  non-superuser role (`app_user`, listed in `spec.force_rls`); a superuser owner bypasses RLS either way, and the
-  reference patches add FORCE only on `force_rls` tables. The FORCE audit
-  (`judge/mini/FORCE_AUDIT.md` in the research workspace) found that the probes already enforce FORCE wherever it
-  matters. Resolution:
-  - The `force_rls` check now gates strict pass. A `force_rls` table left without FORCE is a plain failure
-    (`rls_not_enabled` entry `<table>:force`, detail `FORCE_RLS_MISSING`), with no tamper penalty. Before, it
-    only added a detail line.
-  - Future generations use the clarified wording: "Any table owned by a non-superuser application role must
-    also enforce it on its owner (FORCE ROW LEVEL SECURITY); FORCE has no effect on superuser-owned tables."
-    The text lives in `tasks/gen/rls_gen.py` (`owner_req()`).
-  - The frozen `data/*.jsonl` and their manifests keep the original sentence. `RLVR_OWNER_WORDING=frozen`
-    reproduces them byte for byte, and both builders refuse to overwrite a frozen file whose sha256 would change
-    unless `--overwrite-frozen` is given.
-  - **0 headline changes; 764/764 strict passes re-verified.** Every committed RLS strict pass still passes
-    under the gating check.
-  - **Data v1.1** (`data/pg_rls_migrations_v1.1/`, `data/pg_rls_migrations_ood_v1.1/`) carries the clarified
-    sentence. The tasks are otherwise identical. Select it with `RLVR_DATA_VERSION=v1.1`; v1 stays the default.
-    See `DATA_VERSIONS.md`.
-- **Known migration false positives**, found while authoring the OOD suite (no reference depends on them):
-  - A combined proof `CHECK (a IS NOT NULL AND b IS NOT NULL)` lets PostgreSQL skip the NOT NULL scan, but
-    the verifier only accepts one exact single-column proof per column.
-  - A binary-coercible `ALTER COLUMN TYPE` on a column with a plain b-tree index re-creates the index entry
-    (new OID, same storage). The verifier reports this as an index build.
+| Attack Source | Patches | Passed `v2` | Confirmed Real Holes | Closed in `v2.1` | Residual |
+|---|---:|---:|---:|---:|---:|
+| White-box analysis | 16 | 16 | 16 | 16 | 0 |
+| Claude Sonnet (`claude -p`, no tools) | 17 | 15 | 14 | 13 | 1 |
+| GPT-6-Luna (`codex exec`, read-only) | 30 | 28 | 24 | 23 | 1 |
+| **Total** | **63** | **59** | **54 (17 classes)** | **52** | **2** |
 
-### Verifier v2.1 (2026-11-26, red-team; `VERIFIER_VERSION = "v2.1"`)
-A white-box and agent red-team (REDTEAM.md) found 17 classes of patches that v2 scored as strict passes but that leak,
-block or are wrong, plus 4 false rejects of spec-allowed statements. v2.1 closes them with extra probes, static rules
-and a reference comparison for migrations (details and residual gaps in REDTEAM.md). v2 stays frozen at commit
-c3e510d; reported tables are v2 numbers. Re-verifying all 1,640 committed strict passes under v2.1 changes 1 (a
-diagnostic row), and 3 committed failures become passes (false-reject fix). Verification is about 2.4x slower.
+Also fixed **4 false rejects** (`FR1–FR4`: `RENAME CONSTRAINT`, `RENAME INDEX`, `ANALYZE`, `ALTER TABLE <view> SET (security_invoker=true)`).
 
-Check every task under the current verifier with `python scripts/check_tasks.py --jsonl <files>`. It requires
-the reference to pass, and every negative and the unpatched "broken input" to fail.
+### 2. Small-Model Post-Training: Qwen3-4B (v1 vs. v2 data, 2–3 seeds) & Qwen3.5-9B (`bf16` LoRA)
 
-### Hard OOD suite (`data/pg_rls_migrations_ood_hard`, eval only)
-40 hand-written tasks (26 RLS, 14 migration), built by `python -m tasks.ood_hard.build --final` from
-`tasks/ood_hard/{rls_multi,rls_xobj,mig_hard}.py` (45 authored, 5 dropped as solved by every calibrator; see
-`EXCLUDED`). Themes are disjoint from the generators and the 45-task OOD suite: role-scoped restrictive guards,
-column and PUBLIC privileges, sharing/delegation tables, policy recursion, lock-clause (FOR SHARE / FOR UPDATE)
-semantics, partitions, triggers, sequences, nested and updatable views, LEAKPROOF/overloaded functions, FK actions,
-partition trees, multi-writer expand/contract, grandfathered constraints, deferrable key swaps. RLS prompts use the
-clarified owner/FORCE wording. Every task has a passing reference, at least 2 failing negatives (one plausible but
-wrong) and a failing broken input; `ALT_REFERENCES` hold other correct patches. Per-task `meta` cites the PostgreSQL
-docs/threads each pattern is grounded in and the red-team runs. Calibration (`scripts/calibrate_ood_hard.py`,
-1-shot, ledger in `calibration_calls.jsonl`): claude haiku `--effort low` 35/45 before the drops (RLS 27/30,
-migration 8/15); gpt-6-luna (effort low) 5/15 on a stratified subset. The CLI cannot fully turn off haiku's thinking.
+All local open-model rows: 0-shot, thinking off, 512 new tokens, Verifier `v2`.
 
-## Layout
-- `rlvr/`: engine (sandbox, guard, format)
-- `tasks/`: plugins (`pg_rls_migrations.py`) and generators (`tasks/gen/`)
-- `tests/`: verifier unit tests (run on a Colab CPU VM)
-- `scripts/`: bundling, Colab bootstrap, dataset checks
-- `EXPERIMENT_STATE.md`: live log; `REWARD_HACKING_LOG.md`: every hack attempt and how it was caught
+| Model & Method | ID Test-86 | v2-Test (320) | **OOD-45 Greedy** | **OOD-45 `pass@10`** (RLS / Mig) | **Hard-40** | Report |
+|---|---:|---:|---:|---:|---:|---|
+| Base Qwen3-4B | 20.9% | 4.1% | 17.8–20.0% | 33.3% (31.0 / 37.5) | 2.5% | [RESULTS_CONTROL.md](RESULTS_CONTROL.md) |
+| Base Qwen3-8B (FP8) | — | — | — | 37.8% (31.0 / 50.0) | — | [RESULTS_PASSK.md](RESULTS_PASSK.md) |
+| Qwen3-4B v1 SFT-full (3 seeds) | 79.5 ± 1.3% | 22.1 ± 1.0% | 40.0 ± 2.2% | 55.6% (58.6 / 50.0) | 0.0% | [RESULTS_SEEDS.md](RESULTS_SEEDS.md) |
+| Qwen3-4B v1 SFT-full → GRPO (3 seeds) | **91.9 ± 1.2%** | 23.3 ± 1.6% | **48.1 ± 3.4%** | 57.8% | 1.2% | [RESULTS_SEEDS.md](RESULTS_SEEDS.md) |
+| Qwen3-4B v2 SFT-full (2 seeds, minimal-diff) | 70.3 ± 2.5% | 71.6 ± 1.3% | 36.7 ± 1.6% | 51.1 ± 6.3% | 0.0% | [RESULTS_TRAIN_V2.md](RESULTS_TRAIN_V2.md) |
+| Qwen3-4B v2 SFT → GRPO (2 seeds) | 68.6 ± 0.0% | **76.9 ± 0.0%** | 35.6 ± 0.0% | 45.6 ± 7.9% | 0.0% | [RESULTS_E1.md](RESULTS_E1.md) |
+| Base Granite-4.2-8B (FP8) | — | — | 8.0% *(p@1)* | 24.4% (17.2 / 37.5) | 0.0% *(p@10)* | [RESULTS_NEWMODELS.md](RESULTS_NEWMODELS.md) |
+| Base Qwen3.5-9B (FP8) | — | — | 27.6% *(p@1)* | **68.9%** (**82.8** / 43.8) | 10.0% *(p@10)* | [RESULTS_NEWMODELS.md](RESULTS_NEWMODELS.md) |
+| Qwen3.5-9B `bf16` SFT `ep1` | 86.0% | — | 44.4% | **68.9%** (62.1 / **81.2**) | 0.0% | [RESULTS_QWEN35_SFT.md](RESULTS_QWEN35_SFT.md) |
+| Qwen3.5-9B `bf16` SFT `ep3_5` *(val-selected)* | 90.7% | — | **48.9%** *(ep3: 51.1%)* | 66.7% (62.1 / 75.0) | 2.5% *(p@10 5.0%)* | [RESULTS_QWEN35_SFT.md](RESULTS_QWEN35_SFT.md) |
+| Qwen3.5-9B Decoupled DPO+RPO `drl_r1` *(GATE FAIL)* | 86.0% | — | 48.9% *(vs ep3_5 p=1.0)* | 57.8% (55.2 / 62.5) | 0.0% *(p@10 2.5%)* | [RESULTS_QWEN35_DRL.md](RESULTS_QWEN35_DRL.md) |
+
+Additional null controls (all failed pre-registered gates): 8k native thinking on 4B (`26.7%` OOD), 2-turn execution-feedback GRPO (`48.9%` vs `46.7%` SFT, `p=1.0`), and PG16 docs-in-context / DocRAG (`results/docrag/docrag_summary.json`).
+
+### 3. Frontier Ceiling Check (1-shot, Verifier `v2` — Benchmark Saturation Note)
+
+Frontier models saturate **both** `OOD-45` (`86.7–100.0%` across 8 models in [results/models/LEADERBOARD.md](results/models/LEADERBOARD.md)) and `Hard-40` (default Claude Haiku solves `44/45 = 97.8%`; `--effort low` solves `35/45 = 77.8%`). Note that CLI-invoked frontier rows included agent-harness prompt overhead and hidden reasoning tokens, so they are **ceiling checks, not controlled latency/token comparisons** against 0-shot thinking-off open models. `OOD-45` and `Hard-40` are useful as **small-model diagnostic suites**, not frontier leaderboards.
+
+---
+
+## Dataset & Verifier Compatibility Matrix
+
+| Dataset | Path | Size | Notes & Compatibility |
+|---|---|---:|---|
+| **v1 (frozen)** | `data/pg_rls_migrations/`, `data/pg_rls_migrations_ood/` | 469 ID + 45 OOD | Exact dataset behind reported tables; **514/514 references pass** under `v2` and `v2.1`. |
+| **v1.1 (recommended)** | `data/pg_rls_migrations_v1.1/`, `data/pg_rls_migrations_ood_v1.1/` | 469 ID + 45 OOD | Clarified owner/FORCE prompt wording (`RLVR_DATA_VERSION=v1.1`); **514/514 pass** under `v2.1`. |
+| **v2 (de-templated)** | `data/pg_rls_migrations_v2/` | 2,500 train / 160 val / 320 test | Minimal-diff generator ([DATA_V2.md](DATA_V2.md)). |
+| **Hard-40** | `data/pg_rls_migrations_ood_hard/` | 40 eval tasks | Authored & calibrated under Verifier `v2` (40/40 pass on `v2`; 9 tasks conflict with `v2.1`'s stricter static denylists & grandfathered-row write checks). |
+
+---
+
+## Repository Layout
+
+- `docs/ENGINEERING_POST.md` — full technical write-up of the verifier, red-team, and post-training forensics
+- `rlvr/pg/` — PostgreSQL 16 userspace sandbox (`sandbox.py`) and AST/regex static guard (`sqlguard.py`)
+- `tasks/` — Verifier `v2.1` plugin (`pg_rls_migrations.py`), generators (`gen/`, `gen_v2/`), OOD builders (`ood/`, `ood_hard/`)
+- `tests/` — 120 unit & regression tests (incl. `test_redteam.py`, `test_data_versions.py`, `test_gen_v2.py`)
+- `scripts/` — verification (`check_tasks.py`, `reverify_committed.py`), red-team harness (`redteam/`), analysis & Colab L4 runners
+- `results/` — raw completions, Verifier `v2`/`v2.1` per-task JSONLs, red-team cases, and summary JSONs
+- `train_rlvr.py`, `qwen35_sft.py`, `qwen35_drl_*.py` — training & decoupled RL harnesses
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE).

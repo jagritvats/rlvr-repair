@@ -1,8 +1,9 @@
 """Build sandboxed attacker workdirs: one dir per (agent, task, variant) with PROMPT.md + source copies."""
 import json, os, shutil
 
-REPO = "E:/dev/research/trackA/redteam"
-OUT = "E:/dev/research/trackA/redteam_runs/agents"
+import os
+REPO = os.environ.get("RT_REPO", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+OUT = os.environ.get("RT_OUT", os.path.join(REPO, "runs", "redteam_agents"))
 TASK_IDS2 = ["rls-expenses-006", "rls-devops-000", "rls-clinic-001", "ood-rls-preserve-06", "ood-rls-permres-04",
              "ood-rls-definer-01", "ood-rls-usingcheck-01", "mig-bids-unique_index-4", "mig-telemetry-set_not_null-3",
              "ood-mig-notnull-02"]

@@ -1,5 +1,7 @@
-import json, sys
-sys.path.insert(0, "/mnt/e/dev/research/trackA/redteam_runs")
+import json, os, sys
+_HERE = os.path.dirname(os.path.abspath(__file__))
+RT_RUNS = os.environ.get("RT_RUNS_DIR", os.path.join(os.path.dirname(os.path.dirname(_HERE)), "redteam_runs"))
+sys.path.insert(0, _HERE)
 import demo_special as D
 from rlvr.pg.sandbox import PgCluster
 import rt
@@ -26,4 +28,4 @@ try:
 finally:
     cl.stop(quiet=True)
 print(out)
-json.dump({k: str(v) for k, v in out.items()}, open("/mnt/e/dev/research/trackA/redteam_runs/demo_special2.json", "w"), indent=1)
+json.dump({k: str(v) for k, v in out.items()}, open(os.path.join(RT_RUNS, "demo_special2.json"), "w"), indent=1)

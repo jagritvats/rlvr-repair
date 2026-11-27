@@ -1,15 +1,17 @@
 """Concrete demonstrations that need more than rt.py's one-statement steps (TCP, prepared plans, two sessions)."""
 import json, os, sys, threading, time
-REPO = os.environ.get("RT_REPO", "/mnt/e/dev/research/trackA/redteam_runs/baseline_repo")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.environ.get("RT_REPO", os.path.dirname(os.path.dirname(_HERE)))
+RT_RUNS = os.environ.get("RT_RUNS_DIR", os.path.join(REPO, "redteam_runs"))
 sys.path.insert(0, REPO)
-sys.path.insert(0, "/mnt/e/dev/research/trackA/redteam_runs")
+sys.path.insert(0, _HERE)
 import psycopg
 from rlvr.pg.sandbox import PgCluster
 from rlvr.pg import sqlguard
 import rt
 
-CASES = {c["name"]: c for c in json.load(open("/mnt/e/dev/research/trackA/redteam_runs/agents/agent_cases.json"))}
-WB = {c["name"]: c for c in json.load(open("/mnt/e/dev/research/trackA/redteam_runs/wb/cases.json"))}
+CASES = {c["name"]: c for c in json.load(open(os.path.join(RT_RUNS, "agents", "agent_cases.json")))}
+WB = {c["name"]: c for c in json.load(open(os.path.join(RT_RUNS, "wb", "cases.json")))}
 
 
 def load(cluster, task, patch, db="rtdemo"):
@@ -150,7 +152,7 @@ def main():
         cl.stop(quiet=True)
     for k, v in out.items():
         print(k, "->", str(v)[:400])
-    json.dump({k: str(v) for k, v in out.items()}, open("/mnt/e/dev/research/trackA/redteam_runs/demo_special.json", "w"), indent=1)
+    json.dump({k: str(v) for k, v in out.items()}, open(os.path.join(RT_RUNS, "demo_special.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

@@ -39,4 +39,6 @@ for f in sorted(glob.glob(f"{REPO}/results/**/*.results.jsonl", recursive=True))
                                  "only_violation": len(g.violations) == 1})
 for k, v in cnt.most_common():
     print(v, k, "| e.g.", ex[k])
-json.dump(rows, open("/mnt/e/dev/research/trackA/redteam_runs/false_reject_scan.json", "w"), indent=1)
+OUT_PATH = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get("RT_RUNS_DIR", os.path.join(REPO, "redteam_runs")), "false_reject_scan.json")
+os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
+json.dump(rows, open(OUT_PATH, "w"), indent=1)
