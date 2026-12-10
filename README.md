@@ -7,7 +7,7 @@
 > 2. **Adaptive Red-Team (`v2 → v2.1`)** ([REDTEAM.md](REDTEAM.md)): white-box and frontier-agent red-teaming found **54 confirmed bypasses across 17 classes** (plus 4 false rejects) against Verifier `v2` — including PostgreSQL custom-GUC session nondeterminism, `session_user` vs. `SET LOCAL ROLE`, `IMMUTABLE` plan-cache tenant leaks, and echo policies. `v2.1` closes 52/54 (120 unit tests passing; 514/514 `v1`/`v1.1`/`OOD-45` references pass, 2,125/2,125 negatives fail).
 > 3. **Honest Post-Training Forensics (Qwen3-4B & Qwen3.5-9B):** across two model scales, two training distributions (`v1` templated vs. `v2` minimal-diff), and two RL algorithms (online DAPO/GRPO and decoupled DPO+RPO), RLVR only sharpens within the base/SFT `pass@k` ceiling and hits a `~49%` wall on `OOD-45`. Scaling to Qwen3.5-9B uncovered **hidden distributional overfitting**: monotonic ID validation loss (`1.002 → 0.010`) hid a `+31 pp` OOD Migration `pass@10` expansion occurring simultaneously with a `−21 pp` OOD RLS `pass@10` collapse by epoch 1.
 >
-> Read the full engineering write-up in **[docs/ENGINEERING_POST.md](docs/ENGINEERING_POST.md)**.
+> Read the full engineering write-up in **[docs/ENGINEERING_POST.md](docs/ENGINEERING_POST.md)** and the cross-project RLVR failure postmortem in **[docs/four_ways_rlvr_lies.md](docs/four_ways_rlvr_lies.md)** (backed by the standalone `GRPOHealthMonitor` callback and merge-shift checker in [diagnostics/grpo_health.py](diagnostics/grpo_health.py)).
 
 ---
 
@@ -95,9 +95,11 @@ Frontier models saturate **both** `OOD-45` (`86.7–100.0%` across 8 models in [
 ## Repository Layout
 
 - `docs/ENGINEERING_POST.md` — full technical write-up of the verifier, red-team, and post-training forensics
+- `docs/four_ways_rlvr_lies.md` — cross-project postmortem on SFT variance collapse, synthetic OOD memorization, sim-to-real false refusals, and NF4→BF16 merge shift
+- `diagnostics/` — standalone `GRPOHealthMonitor` log analyzer, `GRPOHealthCallback`, and NF4→BF16 merge-shift checker (`grpo_health.py`)
 - `rlvr/pg/` — PostgreSQL 16 userspace sandbox (`sandbox.py`) and AST/regex static guard (`sqlguard.py`)
 - `tasks/` — Verifier `v2.1` plugin (`pg_rls_migrations.py`), generators (`gen/`, `gen_v2/`), OOD builders (`ood/`, `ood_hard/`)
-- `tests/` — 120 unit & regression tests (incl. `test_redteam.py`, `test_data_versions.py`, `test_gen_v2.py`)
+- `tests/` — 132 unit & regression tests (incl. `test_redteam.py`, `test_data_versions.py`, `test_gen_v2.py`, `test_grpo_health.py`)
 - `scripts/` — verification (`check_tasks.py`, `reverify_committed.py`), red-team harness (`redteam/`), analysis & Colab L4 runners
 - `results/` — raw completions, Verifier `v2`/`v2.1` per-task JSONLs, red-team cases, and summary JSONs
 - `train_rlvr.py`, `qwen35_sft.py`, `qwen35_drl_*.py` — training & decoupled RL harnesses

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Track A fix 3 generation driver (Windows host, Git Bash). Three independent lanes run in parallel.
 cd "$(dirname "$0")/.."
-ENV=D:/dev/research/.env
+ENV="${ENV_FILE:-.env}"
 G="python scripts/more_models_gen.py"
 mkdir -p runs/models/logs
 lane_opencode() {

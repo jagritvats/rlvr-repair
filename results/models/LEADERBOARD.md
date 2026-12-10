@@ -214,7 +214,7 @@ qwen4-max hack flags on the partial run: escape 2.
 ```
 python scripts/dump_prompts.py --tasks-file data/pg_rls_migrations_ood/ood.jsonl --out runs/prompts/ood.jsonl   # in WSL
 python scripts/dump_prompts.py --split test --out runs/prompts/test.jsonl                                      # in WSL
-bash scripts/run_more_models.sh               # Windows host; opencode key read at runtime from D:/dev/research/.env
+bash scripts/run_more_models.sh               # Windows host; opencode key read at runtime from .env (or ENV_FILE)
 bash scripts/run_grok.sh                      # Windows host; Grok Build CLI logged in (user's Grok plan)
 bash scripts/score_models.sh all              # WSL, PGBIN set
 python scripts/make_leaderboard.py            # tables below

@@ -24,9 +24,9 @@ Providers
             on stdin. Every CLI invocation is counted in runs/models/grok_calls_<model>.json. A rate-limit / quota
             error stops the run immediately (no retry).
 
-  python scripts/more_models_gen.py --list-models --env-file D:/dev/research/.env
+  python scripts/more_models_gen.py --list-models --env-file .env
   python scripts/more_models_gen.py --provider opencode --model qwen4-max --prompts runs/prompts/ood.jsonl \
-      --out results/models/completions/ood/qwen4-max.jsonl --env-file D:/dev/research/.env
+      --out results/models/completions/ood/qwen4-max.jsonl --env-file .env
 """
 from __future__ import annotations
 

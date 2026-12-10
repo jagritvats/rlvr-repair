@@ -33,7 +33,7 @@ train = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["rlvr*", "tasks*", "harness*", "docrag*"]
+include = ["rlvr*", "tasks*", "harness*", "docrag*", "diagnostics*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
